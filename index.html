@@ -1,0 +1,1920 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Шахматы Мультивселенной — Special Edition</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 15px; background: #090d16; color: #f8fafc;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; transition: 0.4s ease; overflow-x: hidden;
+  }
+  /* Полноэкранные эффекты */
+  body.fx-zawarudo { filter: invert(1) hue-rotate(180deg) contrast(1.3); }
+  body.fx-gojo { background: #020617; box-shadow: inset 0 0 160px #38bdf8, inset 0 0 60px #818cf8; }
+  body.fx-sukuna { background: #1c0404; box-shadow: inset 0 0 160px #dc2626, inset 0 0 60px #991b1b; }
+  body.fx-thanos { box-shadow: inset 0 0 150px #a855f7; }
+  body.fx-kira { filter: sepia(0.8) hue-rotate(-30deg) saturate(1.8); }
+  body.fx-vergil { background: #041224; box-shadow: inset 0 0 150px #0ea5e9; }
+  body.fx-naruto { box-shadow: inset 0 0 150px #f97316; }
+  body.fx-goku { box-shadow: inset 0 0 160px #eab308; }
+  body.fx-vader { background: #140505; box-shadow: inset 0 0 140px #ef4444; }
+  @keyframes shake {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(-8px, 6px); }
+    40% { transform: translate(8px, -6px); }
+    60% { transform: translate(-6px, -4px); }
+    80% { transform: translate(6px, 4px); }
+  }
+  .shake { animation: shake 0.45s ease-in-out; }
+
+  .lobby {
+    background: #131c31; padding: 10px 16px; border-radius: 12px;
+    display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+    align-items: center; margin-bottom: 14px; border: 1px solid #1e293b;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.5);
+  }
+  button {
+    padding: 9px 14px; border: none; border-radius: 8px;
+    background: #7c3aed; color: #fff; font-weight: 700; cursor: pointer;
+    transition: 0.2s; font-size: 13px;
+  }
+  button:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.15); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .wrap { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+  #board {
+    display: grid; width: min(94vw, 640px); aspect-ratio: 1 / 1; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr));
+    border: 4px solid #334155; border-radius: 8px; overflow: hidden;
+    box-shadow: 0 12px 35px rgba(0,0,0,0.65); position: relative;
+  }
+  .sq {
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    font-size: clamp(34px, 5.5vw, 54px); cursor: pointer; position: relative; user-select: none; transition: background 0.15s;
+  }
+  .l { background: #cbd5e1; color: #0f172a; }
+  .sq.piece-w { color:#fff; text-shadow:0 1px 2px #475569, 0 0 1px #111827; }
+  .sq.piece-b { color:#111; text-shadow:0 1px 1px #e2e8f0; }
+  .sq.piece-w,.sq.piece-b { font-weight:700; opacity:1; }
+  .extras { width:min(760px,96vw); margin:14px auto; display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+  .panel { background:#131c31; border:1px solid #334155; border-radius:12px; padding:12px; width:min(365px,96vw); }
+  .panel h3 { margin:0 0 9px; color:#facc15; }
+  .panel button { margin:3px; }
+  .sound-btn { background:#0f766e; }
+  #updates { font-size:12px; color:#cbd5e1; line-height:1.55; }
+  .cooldown { color:#fbbf24; font-size:12px; min-height:18px; }
+  #character-catalog { max-height: 440px; overflow-y: auto; text-align:left; font-size:12px; }
+  #character-catalog details { background:#111827; border:1px solid #334155; border-radius:7px; padding:6px 8px; margin:5px 0; }
+  #character-catalog summary { cursor:pointer; color:#f8fafc; font-weight:700; }
+  #character-catalog ul { margin:6px 0 2px; padding-left:18px; color:#cbd5e1; }
+  #character-catalog li { margin:4px 0; }
+  @media (max-width: 700px) { .wrap { width:100%; gap:12px; } #board { width:min(94vw, 560px); } .side { width:min(94vw, 560px); } }
+
+  .d { background: #475569; color: #0f172a; }
+  .sel { background: #fde047 !important; }
+  .mov::after {
+    content: ''; width: 16px; height: 16px; background: rgba(34, 197, 94, 0.85);
+    border-radius: 50%; position: absolute; pointer-events: none;
+  }
+  /* Подсветка короля под шахом / смертельной угрозой */
+  @keyframes kingDanger {
+    0%, 100% { background-color: #ef4444; box-shadow: inset 0 0 15px #7f1d1d; }
+    50% { background-color: #b91c1c; box-shadow: inset 0 0 25px #fef08a; }
+  }
+  .king-danger { animation: kingDanger 0.85s infinite !important; }
+
+  .web::before { content: '❄️'; position: absolute; font-size: 26px; top: 2px; left: 2px; pointer-events: none; }
+  .shd::after { content: '♾️'; position: absolute; font-size: 18px; bottom: 2px; right: 2px; pointer-events: none; }
+  .burn::before { content: '🔥'; position: absolute; font-size: 22px; top: 2px; right: 2px; pointer-events: none; }
+  .tgt { outline: 3px dashed #ef4444; outline-offset: -3px; background-color: rgba(239,68,68,0.35) !important; }
+  .mine::after { content: "💣"; position:absolute; right:2px; bottom:1px; font-size:17px; pointer-events:none; }
+  .mahoraga::after { content:'⚙️'; position:absolute; right:1px; bottom:0; font-size:15px; pointer-events:none; }
+  .spatial-trap::before { content:'🌀'; position:absolute; left:1px; bottom:0; font-size:14px; pointer-events:none; }
+  .death-mark::before { content:'☠️'; position:absolute; left:1px; top:0; font-size:14px; pointer-events:none; }
+  .nue-trap::before { content:'⚡'; position:absolute; right:2px; bottom:0; font-size:16px; pointer-events:none; }
+  .clone::before { content: "✧"; position:absolute; left:3px; bottom:0; color:#facc15; font-size:16px; pointer-events:none; }
+
+  .side {
+    width: min(370px, 94vw); background: #131c31; padding: 14px; border-radius: 12px;
+    display: flex; flex-direction: column; gap: 8px; border: 1px solid #1e293b;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.5);
+  }
+  .box { background: #090d16; padding: 9px; border-radius: 8px; text-align: center; font-weight: 700; font-size: 14px; }
+  .stones-bar { display: flex; justify-content: center; gap: 6px; margin-top: 4px; font-size: 16px; }
+  .stone-dot { opacity: 0.25; transition: 0.3s; }
+  .stone-dot.active { opacity: 1; transform: scale(1.2); filter: drop-shadow(0 0 6px #fff); }
+
+  .skills-grid { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; padding-right: 2px; }
+  .ab {
+    text-align: left; background: #1e293b; border-left: 4px solid #8b5cf6;
+    display: flex; flex-direction: column; gap: 3px; padding: 8px 11px;
+  }
+  .ab b { font-size: 13px; color: #f8fafc; }
+  .ab span { font-size: 11px; font-weight: normal; color: #94a3b8; }
+
+  #wheel-modal, #win-modal {
+    position: fixed; inset: 0; background: rgba(9, 13, 22, 0.95);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 99; gap: 18px; text-align: center; padding: 20px;
+  }
+  .wheel-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+  .pointer { position: absolute; top: -20px; font-size: 32px; z-index: 2; }
+  #wheel {
+    width: 260px; height: 260px; border-radius: 50%; border: 5px solid #fff;
+    transition: transform 4s cubic-bezier(0.15, 0.7, 0.1, 1);
+    background: conic-gradient(
+      #a855f7 0 22.5deg, #ef4444 22.5deg 45deg, #38bdf8 45deg 67.5deg, #eab308 67.5deg 90deg,
+      #dc2626 90deg 112.5deg, #ec4899 112.5deg 135deg, #0284c7 135deg 157.5deg, #f97316 157.5deg 180deg,
+      #facc15 180deg 202.5deg, #991b1b 202.5deg 225deg, #14b8a6 225deg 247.5deg, #64748b 247.5deg 270deg,
+      #ec4899 270deg 292.5deg, #22c55e 292.5deg 315deg, #eab308 315deg 337.5deg, #7c3aed 337.5deg 360deg
+    );
+  }
+  #banner {
+    position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%) scale(0);
+    background: rgba(9, 13, 22, 0.95); color: #fff; padding: 18px 34px;
+    border: 3px solid #f43f5e; border-radius: 14px; font-size: 24px; font-weight: 900;
+    transition: 0.25s cubic-bezier(0.17, 0.89, 0.32, 1.28); z-index: 100;
+    text-align: center; box-shadow: 0 0 50px rgba(244, 63, 94, 0.75); pointer-events: none;
+  }
+  #banner.show { transform: translate(-50%, -50%) scale(1); }
+  #log {
+    height: 95px; overflow-y: auto; background: #090d16; padding: 8px;
+    font-size: 11.5px; border-radius: 8px; display: flex; flex-direction: column; gap: 4px;
+  }
+  /* Всплывающие частицы */
+  .particle {
+    position: fixed; pointer-events: none; font-size: 28px; z-index: 150;
+    animation: flyUp 1.1s ease-out forwards;
+  }
+  @keyframes flyUp {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+    100% { opacity: 0; transform: translate(-50%, -140px) scale(1.6); }
+  }
+
+  .room-lobby { width:min(900px,96vw); margin:5vh auto 20px; padding:24px; background:#131c31; border:1px solid #334155; border-radius:18px; box-shadow:0 18px 55px rgba(0,0,0,.45); }
+  .room-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .room-heading h1 { margin:0; font-size:clamp(22px,4vw,32px); }
+  .room-heading p { margin:6px 0 0; color:#94a3b8; }
+  .create-room { background:#16a34a; padding:13px 18px; font-size:15px; }
+  .room-list-heading { display:flex; justify-content:space-between; gap:12px; margin:28px 0 10px; color:#e2e8f0; }
+  #rooms-count { color:#94a3b8; font-size:12px; }
+  .room-list { display:flex; flex-direction:column; gap:9px; max-height:58vh; overflow:auto; }
+  .room-item { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 15px; border:1px solid #334155; border-radius:10px; background:#0b1220; }
+  .room-item strong { display:block; margin-bottom:4px; }
+  .room-meta { color:#94a3b8; font-size:12px; }
+  .join-room { background:#7c3aed; min-width:125px; }
+  .join-room.full { background:#475569; }
+  .empty-rooms { padding:28px; text-align:center; color:#94a3b8; border:1px dashed #475569; border-radius:10px; }
+  .room-footnote { color:#94a3b8; font-size:12px; margin-top:14px; }
+  .room-bar { display:none; width:min(1100px,96vw); margin:0 auto 12px; padding:9px 13px; align-items:center; justify-content:space-between; gap:12px; background:#131c31; border:1px solid #334155; border-radius:10px; }
+  .leave-room { background:#b91c1c; }
+  body.in-room #room-lobby { display:none; }
+  body.in-room #room-bar { display:flex; }
+  body:not(.in-room) .wrap, body:not(.in-room) .extras { display:none !important; }
+  @media(max-width:600px){ .room-lobby{padding:16px}.room-item{align-items:flex-start}.join-room{min-width:100px} }
+
+
+  /* Дополнительная мобильная адаптация из Offline Mobile */
+  html { -webkit-text-size-adjust: 100%; }
+  body { padding: max(8px, env(safe-area-inset-top)) 8px max(12px, env(safe-area-inset-bottom)); }
+  button, .sq, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  #board { touch-action: manipulation; }
+  @media (max-width: 700px) {
+    body { padding-left: 6px; padding-right: 6px; }
+    .lobby { width: 100%; gap: 8px; padding: 10px; }
+    .lobby > div { width: 100%; text-align: center; font-size: 13px; }
+    .lobby button { flex: 1 1 145px; min-height: 44px; font-size: 14px; }
+    .wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    #board { width: min(96vw, 560px); max-width: 100%; border-width: 2px; }
+    .sq { font-size: clamp(27px, 10.2vw, 48px); }
+    .side { width: min(96vw, 560px); }
+    .box { padding: 9px; }
+    .skills-grid button, .side button { min-height: 42px; }
+    .extras { width: 100%; flex-direction: column; align-items: center; }
+    .panel { width: min(96vw, 560px); }
+    #character-catalog { max-height: 320px; }
+    #wheel-modal { padding: 12px; }
+    #wheel-modal h2 { font-size: 19px; text-align: center; }
+    .wheel-wrap { transform: scale(.82); transform-origin: top center; margin-bottom: -55px; }
+    #win-modal { width: calc(100vw - 24px); max-width: 460px; padding: 20px 14px; }
+    #win-title { font-size: 28px !important; }
+  }
+  @media (max-width: 380px) {
+    .sq { font-size: clamp(24px, 9.5vw, 36px); }
+  }
+
+</style>
+</head>
+<body>
+
+<div id="room-lobby" class="room-lobby">
+  <div class="room-heading">
+    <div><h1>♟️ Шахматы Мультивселенной</h1><p>Special Edition · LAN-клуб</p></div>
+    <button onclick="createRoom()" class="create-room">＋ Создать комнату</button>
+  </div>
+  <div class="room-list-heading"><b>Доступные комнаты</b><span id="rooms-count">Обновление списка…</span></div>
+  <div id="room-list" class="room-list"><div class="empty-rooms">Пока нет комнат. Создай первую партию!</div></div>
+  <div class="room-footnote">В каждой комнате играют ровно два человека. Полные комнаты нельзя открыть для входа.</div>
+</div>
+<div id="room-bar" class="room-bar"><span id="room-status">Комната</span><button onclick="leaveRoom()" class="leave-room">↩ Покинуть комнату</button></div>
+
+<div class="wrap">
+  <div id="board"></div>
+  <div class="side">
+    <div class="box" id="st">Выбери роль сверху</div>
+    <div class="box" id="mana-box" style="color:#fde047">Энергия: 3 ⚡</div>
+    <div class="box" id="my-c" style="color:#c084fc">Персонаж не выбран</div><div class="box" id="char-passive" style="font-size:11px;color:#94a3b8;text-align:left"></div>
+    <div class="box" id="en-c" style="color:#94a3b8;font-size:12px">Противник: ожидание...</div>
+
+    <div class="skills-grid" id="skills-box"></div>
+    <button id="btn-cancel" onclick="cancelTgt()" style="display:none;background:#64748b">❌ Отменить выбор цели</button>
+
+    <div id="log"></div>
+    <div class="box" style="text-align:left"><h3 style="margin:0 0 8px;color:#facc15">📚 Все персонажи и способности</h3><div id="character-catalog"></div></div>
+  </div>
+</div>
+
+<div class="extras">
+  <section class="panel">
+    <h3>📜 Возможности Special Edition</h3>
+    <div id="updates">
+      • Ровно 4 способности у каждого персонажа; Чиклентосик — намеренное исключение с расширенным хаотичным набором.<br>
+      • Первые 3 приёма взяты из последней мобильной версии; четвёртые назначены из согласованного списка эффектов.<br>
+      • Мегуми: полноценный Махорага — адаптация, дополнительные жизни, рост дальности короля и окно переселения Сукуны.<br>
+      • Пространственная ловушка Ангстрома скрыта от противника и телепортирует первую вошедшую фигуру в выбранную клетку.<br>
+
+      • LAN-лобби с отдельными комнатами и независимыми партиями.<br>• Саундпад удалён для комфортной игры в клубе.<br>• Персонажи и способности базовой версии сохранены.<br>• Добавлены Мегуми, Махито, Римуру, Кратос и секретный Чиклентосик (1% шанс на каждую прокрутку).<br>
+      • Чиклентосик использует хаотические эффекты, ломающие обычный темп партии.<br>
+      
+      
+      • Добавлены Макима, Эсканор, Аста, Ёриичи и Моб — у каждого 4 уникальные способности.<br>
+
+      • Фигуры в классическом однотонном бело-чёрном стиле; клетки увеличены, сетка 8×8 сохранена.<br>
+      • Хакари: 5 прокрутов в покупке, шанс джекпота 10% за каждый.<br>
+      • Наоя: техника 24 кадров в секунду.<br>
+      • Юта: «Тру Лав Бим» за 20 энергии — очищает выбранную горизонталь, сохраняя свои фигуры и ферзей.<br>
+      • Доктор Дум, дополнительные персонажи и уникальные способности.<br>
+      
+      • ДИО и Доктор Дум могут перехватить ход во время хода противника и получить два своих хода подряд.<br>
+      • Ослаблено высасывание крови ДИО; катана Юты теперь стоит 5 энергии.<br>
+      • Добавлены Сайтама, Луффи, Лелуш и Алукард; каталог способностей всех персонажей.
+    </div>
+  </section>
+</div>
+
+<div id="wheel-modal">
+  <h2 id="w-res">🎰 КРУТИМ КОЛЕСО МУЛЬТИВСЕЛЕННОЙ...</h2>
+  <div class="wheel-wrap"><div class="pointer">🔻</div><div id="wheel"></div></div>
+</div>
+
+<div id="win-modal">
+  <h1 id="win-title" style="font-size:36px;color:#fde047;margin:0">🏆 ПОБЕДА!</h1>
+  <p id="win-sub" style="font-size:18px;color:#cbd5e1">Король повержен!</p>
+  <div id="rematch-status" style="font-size:14px;color:#cbd5e1">Ожидание голосов игроков: 0/2</div><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="rematch-btn" onclick="restartRoomGame()" style="font-size:16px;padding:12px 24px;background:#22c55e">🔄 Играть снова</button><button onclick="leaveRoom()" class="leave-room" style="font-size:16px;padding:12px 24px">↩ Покинуть комнату</button></div>
+</div>
+
+<div id="banner">ULTIMATE!</div>
+
+<script>
+var START = 'rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR';
+var board = START, prevBoard = START, turn = 'w', myCol = '', solo = false, sel = -1, tgt = '', tgtCost = 0;
+var myC = null, enC = null, mana = 3, web = {}, shd = {}, skipCount = 0, skipCol = '', extra = false;
+var started = false, gameOver = false, winner = '', ver = -1, spun = false, lastLog = '';
+// Камни бесконечности для белых и чёрных: [Сила, Пространство, Реальность, Душа, Время, Разум]
+var stonesW = [1,0,0,0,0,0], stonesB = [1,0,0,0,0,0], snapUsedW = false, snapUsedB = false;
+
+var CHARS = ['thanos','stark','gojo','dio','sukuna','kira','vergil','naruto','goku','vader','hakari','naoya','yuta','doom','aizen','madara','saitama','luffy','lelouch','alucard','makima','escanor','asta','yoriichi','mob','megumi','mahito','rimuru','kratos','invincible','omniman','conquest','thragg','battlebeast','angstrom','atom_eve','heimdall','chiklentosik'];
+var hakariRolls=0, hakariJackpotReady=false;
+var roomId='', playerToken='', roomRole='', roomName='';
+var roomListBusy=false;
+var myMines=[], cloneTimers={}, forcedMove=null, lastMove=null, reflectArmed=false, sideSwap=false, lastSideSwap=false, pieceReverts={};
+var pendingAbilityCast=false, lastRematchId=-1, rematchVotes={w:false,b:false};
+var mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}};
+var nueTraps={w:{},b:{}};
+var deathMarks={w:null,b:null};
+var spatialTraps={w:null,b:null};
+var pendingPossession={color:'',until:0};
+var sukunaMegumiFusion=false;
+
+function icon(p) {
+  var m = {p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚',P:'♙',R:'♖',N:'♘',B:'♗',Q:'♕',K:'♔'};
+  return m[p] || '';
+}
+function colOf(p) { return (!p || p == '.') ? '' : (p == p.toUpperCase() ? 'w' : 'b'); }
+function setAt(i, c) { board = board.slice(0, i) + c + board.slice(i + 1); }
+function enCol() { return myCol == 'w' ? 'b' : 'w'; }
+function myStones() { return myCol == 'w' ? stonesW : stonesB; }
+function countStones(arr) { var s = 0; for (var i = 0; i < 6; i++) s += arr[i]; return s; }
+
+function spawnParticles(emoji, count) {
+  for (var i = 0; i < count; i++) {
+    (function(idx){
+      setTimeout(function(){
+        var el = document.createElement('div');
+        el.className = 'particle';
+        el.innerText = emoji;
+        el.style.left = (25 + Math.random() * 50) + 'vw';
+        el.style.top = (35 + Math.random() * 35) + 'vh';
+        document.body.appendChild(el);
+        setTimeout(function(){ el.remove(); }, 1150);
+      }, idx * 70);
+    })(i);
+  }
+}
+
+function fx(cls, ms, emoji) {
+  if (cls) {
+    document.body.classList.add(cls);
+    setTimeout(function(){ document.body.classList.remove(cls); }, ms || 2000);
+  }
+  document.body.classList.add('shake');
+  setTimeout(function(){ document.body.classList.remove('shake'); }, 460);
+  if (emoji) spawnParticles(emoji, 10);
+}
+
+// Базовая логика ходов (используется и для подсветки шаха королю)
+function rawMoves(bStr, idx, ignoreShield) {
+  var p = bStr.charAt(idx), col = colOf(p), res = [];
+  if (!col || web[idx]) return res;
+  var r = Math.floor(idx / 8), c = idx % 8, t = p.toLowerCase();
+  function add(nr, nc) {
+    if (nr < 0 || nr > 7 || nc < 0 || nc > 7) return false;
+    var ni = nr * 8 + nc, tp = bStr.charAt(ni);
+    if (tp == '.') { res.push(ni); return true; }
+    if (colOf(tp) != col && (ignoreShield || !shd[ni])) res.push(ni);
+    return false;
+  }
+  function slide(dr, dc) { for (var s = 1; s < 8; s++) if (!add(r + dr * s, c + dc * s)) break; }
+  if (t == 'p') {
+    var d = col == 'w' ? -1 : 1, sr = col == 'w' ? 6 : 1;
+    if (r + d >= 0 && r + d <= 7) {
+      if (bStr.charAt((r + d) * 8 + c) == '.') {
+        res.push((r + d) * 8 + c);
+        if (r == sr && bStr.charAt((r + d * 2) * 8 + c) == '.') res.push((r + d * 2) * 8 + c);
+      }
+      if (c > 0 && bStr.charAt((r + d) * 8 + c - 1) != '.' && colOf(bStr.charAt((r + d) * 8 + c - 1)) != col && (ignoreShield || !shd[(r + d) * 8 + c - 1])) res.push((r + d) * 8 + c - 1);
+      if (c < 7 && bStr.charAt((r + d) * 8 + c + 1) != '.' && colOf(bStr.charAt((r + d) * 8 + c + 1)) != col && (ignoreShield || !shd[(r + d) * 8 + c + 1])) res.push((r + d) * 8 + c + 1);
+    }
+  } else if (t == 'n') {
+    add(r-2,c-1); add(r-2,c+1); add(r-1,c-2); add(r-1,c+2);
+    add(r+1,c-2); add(r+1,c+2); add(r+2,c-1); add(r+2,c+1);
+  } else if (t == 'k') {
+    var mh=mahoragaState[col];
+    if(mh && mh.active){
+      var reach=Math.min(7,1+(mh.age||0));
+      for(var dr=-1;dr<=1;dr++)for(var dc=-1;dc<=1;dc++)if(dr||dc)for(var step=1;step<=reach;step++){if(!add(r+dr*step,c+dc*step))break;}
+    }else{
+      for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) if (dr || dc) add(r + dr, c + dc);
+    }
+  } else {
+    if (t == 'r' || t == 'q') { slide(-1,0); slide(1,0); slide(0,-1); slide(0,1); }
+    if (t == 'b' || t == 'q') { slide(-1,-1); slide(-1,1); slide(1,-1); slide(1,1); }
+  }
+  return res;
+}
+
+// Проверка: под ударом ли король указанного цвета
+function isKingAttacked(kingCol) {
+  var kChar = kingCol == 'w' ? 'K' : 'k';
+  var kIdx = board.indexOf(kChar);
+  if (kIdx < 0) return false;
+  var attackerCol = kingCol == 'w' ? 'b' : 'w';
+  for (var i = 0; i < 64; i++) {
+    if (colOf(board.charAt(i)) == attackerCol) {
+      var mvs = rawMoves(board, i, false);
+      if (mvs.indexOf(kIdx) >= 0) return true;
+    }
+  }
+  return false;
+}
+
+// Выдача нового камня Таносу при съедании фигуры
+function awardThanosStone(capturerCol) {
+  var charObj = (capturerCol == myCol) ? myC : enC;
+  if (!charObj || charObj.id != 'thanos') return '';
+  var stArr = capturerCol == 'w' ? stonesW : stonesB;
+  var missing = [];
+  for (var i = 0; i < 6; i++) if (!stArr[i]) missing.push(i);
+  if (missing.length == 0) return '';
+  var chosen = missing[Math.floor(Math.random() * missing.length)];
+  stArr[chosen] = 1;
+  var names = ['Силы 🟣', 'Пространства 🔵', 'Реальности 🔴', 'Души 🟠', 'Времени 🟢', 'Разума 🟡'];
+  return ' 💎 Танос получил Камень ' + names[chosen] + '!';
+}
+
+// Описание всех 10 персонажей (у каждого по 4 способности, у Таноса — 6 камней + Щелчок)
+function useMakimaContract(){
+  if(mana<6)return;
+  prevBoard=board;mana-=6;
+  for(var i=0;i<64;i++)if(colOf(board.charAt(i))==myCol)shd[i]=2;
+  endTurn('📜 Макима заключила контракт: вся её армия защищена на 2 хода!','КОНТРАКТ!','fx-gojo','🕸️');
+}
+function useEscanorNoon(){
+  if(mana<7)return;
+  prevBoard=board;mana-=7;
+  var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);
+  e.sort(function(){return Math.random()-.5;});var n=Math.min(2,e.length);
+  for(var j=0;j<n;j++)setAt(e[j],'.');
+  endTurn('☀️ Эсканор достиг Полудня! Сожжено фигур: '+n,'THE SUNSHINE!','fx-thanos','☀️');
+}
+function useEscanorTheOne(){
+  if(mana<9)return;
+  prevBoard=board;mana-=9;extraTurns=2;
+  endTurn('👑 THE ONE! Эсканор получает 2 дополнительных полноценных хода.','THE ONE!','fx-thanos','👑');
+}
+function useAstaAntiMagic(){
+  if(mana<5)return;
+  prevBoard=board;mana-=5;
+  for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()){delete shd[i];delete web[i];}
+  endTurn('🚫 Антимагия Асты рассеяла все вражеские щиты и оглушения!','ANTI-MAGIC!','fx-sukuna','⚔️');
+}
+function useAstaUnion(){
+  if(mana<8)return;
+  prevBoard=board;mana-=8;skipCol=enCol();skipCount=1;
+  endTurn('😈 Дьявольский союз! Противник пропустит следующий ход.','DEVIL UNION!','fx-sukuna','😈');
+}
+function useMob100(){
+  if(mana<9)return;
+  prevBoard=board;mana-=9;
+  var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);
+  e.sort(function(){return Math.random()-.5;});var n=Math.min(3,e.length);
+  for(var j=0;j<n;j++)setAt(e[j],'.');
+  endTurn('🌋 МОБ 100%! Психический взрыв уничтожил фигур: '+n,'100% POWER!','fx-gojo','🌋');
+}
+
+
+// === MOBILE CHARACTER REWORK MERGED INTO SPECIAL EDITION ===
+var REWORK_KITS={
+'stark':{g:'НАНО-АРСЕНАЛ',p:'Каждый свой ход заряжает один модуль брони. На 3 зарядах следующий приём усиливается.',s:['Нано-щит','Нанореконструкция','Развернуть дрона'],d:['Ставит дрона-перехватчика: первая атакованная союзная фигура выживает.','Перестраивает пешку в коня или слона.','Орбитальный залп поражает выбранную вертикаль.'],fx:'armor'},
+'gojo':{g:'ШЕСТЬ ГЛАЗ',p:'После каждого применения техники копит фокус; на 3 фокусе следующая техника бесплатна.',s:['Синий: Сжатие','Красный: Отталкивание','Пустотный Пурпур'],d:['Стягивает вражескую фигуру на соседнюю свободную клетку.','Отбрасывает выбранную цель на две клетки или оглушает.','Проводит луч по диагонали от выбранной клетки.'],fx:'infinity'},
+'dio':{g:'ПАРАДОКС ВРЕМЕНИ',p:'Каждая съеденная фигура оставляет временной заряд. Три заряда позволяют остановить ответный ход.',s:['Временная ловушка','Кровавый контракт','ZA WARUDO'],d:['Оставляет ножевую ловушку на клетке: вошедшая фигура оглушается.','Поглощает пешку и лечит энергию.','Перехватывает следующий ход противника.'],fx:'time'},
+'sukuna':{g:'ЧЁРНЫЕ МЕТКИ',p:'Попадания ставят метку Рассечения. Три метки открывают усиленную Фугу.',s:['Рассечение','Расщепление пространства','Открыть печь'],d:['Помечает выбранную вражескую фигуру; при следующем ходе она теряет защиту.','Разрезает выбранную клетку и соседние диагонали.','Взрыв по области вокруг выбранной фигуры.'],fx:'cleave'},
+'kira':{g:'БОМБЫ-КОНТРАКТЫ',p:'Первое перемещение выбранной фигуры противника после метки активирует взрыв.',s:['Первая бомба','Sheer Heart Attack','Bites the Dust'],d:['Помечает вражескую фигуру бомбой.','Автономная бомба преследует самую ценную цель и ослабляет её.','Возвращает последнюю захваченную твою фигуру в виде пешки.'],fx:'bomb'},
+'vergil':{g:'КОНЦЕНТРАЦИЯ',p:'Спокойные ходы копят концентрацию; перемещение ферзя или ладьи даёт двойной заряд.',s:['Призрачный разрез','Трикстер','Judgment Cut'],d:['Разрезает линию из выбранной клетки до края доски.','Меняет местами две свои фигуры.','Создаёт зону разреза: враг, вошедший в неё, теряет ход.'],fx:'concentration'},
+'naruto':{g:'ЧАКРА И КЛОНЫ',p:'Каждый ход накапливает чакру. Клоны могут занять пустые клетки и отвлечь атаки.',s:['Теневой клон','Расенган','Режим Бариона'],d:['Создаёт пешку-клона на своей половине.','Сдвигает цель и соседние фигуры на одну клетку.','Обменивает чакру на дополнительный ход и защиту короля.'],fx:'chakra'},
+'goku':{g:'УРОВНИ СИЛЫ',p:'Захваты повышают боевой уровень. На 3-м уровне открывается усиленный Камехамеха.',s:['Защитная стойка','Мгновенное перемещение','Камехамеха'],d:['Накапливает ки и восстанавливает энергию.','Телепортирует лёгкую фигуру.','Луч по горизонтали наносит удар всем вражеским фигурам на линии.'],fx:'ki'},
+'vader':{g:'УДУШЕНИЕ СИЛОЙ',p:'Каждая остановленная фигура усиливает тёмную сторону; на 3 стаках враг теряет темп.',s:['Удушение','Толчок Силы','Гнев ситха'],d:['Сковывает выбранную фигуру.','Отталкивает фигуру на две клетки.','Подавляет все вражеские пешки на один ход.'],fx:'force'},
+'naoya':{g:'24 КАДРА',p:'Каждый ход делится на кадры. Три кадра дают право на ускоренный повторный ход.',s:['Фиксация кадра','Рывок 24 FPS','Анимационный разрыв'],d:['Фиксирует выбранную цель на один ход.','Перемещает коня или пешку на свободную клетку рядом.','Останавливает до трёх фигур, стоящих на одной линии.'],fx:'frames'},
+'yuta':{g:'КОПИРОВАНИЕ',p:'После вражеской способности получает образец; накопив два, может повторить последний эффект.',s:['Катана','Копия техники','Рика: полная манифестация'],d:['Точный удар по лёгкой фигуре.','Копирует тип последней применённой техники и восстанавливает энергию.','Рика защищает короля и ближайшие фигуры.'],fx:'copy'},
+'doom':{g:'ТЕХНОМАГИЧЕСКИЕ ПЕЧАТИ',p:'Каждый ход создаёт печать. Три печати усиливают следующий приказ Дума.',s:['Латверийский дрон','Мистическая печать','Бог-Император'],d:['Выставляет защитный дрон на клетку рядом с королём.','Запечатывает вражескую фигуру на два хода.','Меняет местами две выбранные фигуры разных сторон.'],fx:'sigils'},
+'aizen':{g:'ГИПНОЗ КЁКА СУЙГЭЦУ',p:'Первый ход противника после активации иллюзии проходит под контролем: его первая фигура не может атаковать.',s:['Полное гипнотическое внушение','Зеркальная подмена','Эволюция Хогёку'],d:['Ставит иллюзию на выбранную фигуру.','Меняет местами две фигуры противника.','Постепенно укрепляет три ближайшие союзные фигуры.'],fx:'hypnosis'},
+'madara':{g:'ШАРИНГАН',p:'Видит угрозы: за каждый ход без потери фигуры копит глаз. Три глаза открывают Сусаноо.',s:['Огненный шар','Сусаноо','Метеоритный дождь'],d:['Огненная линия блокирует клетки на один ход.','Создаёт защитный панцирь вокруг короля.','Метеорит поражает центральную область доски.'],fx:'sharingan'},
+'saitama':{g:'СКУКА → СЕРЬЁЗНОСТЬ',p:'Пока Сайтама не получает урон, копит скуку. Потеря союзной фигуры мгновенно заполняет шкалу.',s:['Обычный удар','Прыжок героя','Серьёзный удар'],d:['Отбрасывает выбранную цель.','Перемещает пешку на две свободные клетки вперёд.','Мощная атака по выбранной вертикали.'],fx:'boredom'},
+'luffy':{g:'РЕЗИНОВОЕ ПРОБУЖДЕНИЕ',p:'Каждая атака повышает эластичность. На максимуме фигуры Луффи могут проходить через одну союзную клетку.',s:['Gomu Gomu: Пистолет','Резиновый рывок','Gear Fifth'],d:['Удар отбрасывает цель на клетку.','Перемещает пешку или коня через занятую союзную клетку.','На два хода превращает одну линию доски в резиновую зону: фигуры получают дополнительный шаг.'],fx:'rubber'},
+'lelouch':{g:'ГИРЕСС',p:'Один приказ накапливается каждый третий ход. Приказ можно потратить на единственное обязательное действие врага.',s:['Приказ: Замри','Стратегическая рокировка','Абсолютный приказ'],d:['Запрещает выбранной фигуре двигаться один ход.','Меняет местами две свои фигуры, затем получает энергию.','Противник пропускает следующий ход, если его король находится под угрозой.'],fx:'geass'},
+'alucard':{g:'КРАСНЫЕ ДУШИ',p:'За каждую захваченную фигуру получает душу. Души расходуются на возрождение пешек.',s:['Фамильяр','Кровавое восстановление','Level 0'],d:['Создаёт фамильяра-пешку на краю доски.','Возвращает одну потерянную пешку.','Поглощает все души и оглушает фигуры в выбранном секторе.'],fx:'souls'},
+'makima':{g:'КОНТРАКТЫ',p:'Первый захват противника после контракта отменяется; контракт сгорает.',s:['Контроль','Контракт жертвы','Приказ сверху'],d:['Подчиняет пешку: она не может атаковать следующий ход.','Отменяет следующий захват союзной фигуры, жертвуя пешкой.','Заставляет выбранную вражескую фигуру отступить.'],fx:'contract'},
+'escanor':{g:'СОЛНЕЧНЫЕ ЧАСЫ',p:'Сила растёт по мере ходов: рассвет → полдень. После пика постепенно спадает.',s:['Солнечный луч','Гордость льва','The One'],d:['Удар усиливается с каждым солнечным уровнем.','Защищает ферзя и ладью на один ход.','На пике силы наносит удар по всем фигурам на одной диагонали.'],fx:'sun'},
+'asta':{g:'АНТИМАГИЯ',p:'Каждый вражеский эффект заряжает меч. Заряд снимает защиту и временные эффекты.',s:['Чёрный разрез','Антимагический меч','Чёрный режим'],d:['Снимает защиту с выбранной фигуры.','Прерывает ловушку или оглушение на выбранной клетке.','На два хода отключает защитные эффекты противника.'],fx:'antimagic'},
+'yoriichi':{g:'ПРОЗРАЧНЫЙ МИР',p:'После двух спокойных ходов видит слабые линии и усиливает следующий точный удар.',s:['Дыхание солнца','Пламенный танец','Тринадцатая форма'],d:['Ударяет цель по диагонали.','Перемещает слона на свободную клетку по диагонали.','Последовательный разрез выбранной линии.'],fx:'sunbreath'},
+'mob':{g:'ЭМОЦИОНАЛЬНАЯ ШКАЛА',p:'Каждый потерянный союзник повышает процент. На 100% Моб выпускает неконтролируемую волну.',s:['Телекинез','Психический барьер','???%'],d:['Сдвигает выбранную фигуру на соседнюю клетку.','Создаёт барьер на трёх клетках вокруг короля.','Психический выброс отбрасывает все фигуры в выбранном секторе.'],fx:'emotion'},
+'mahito':{g:'ИЗМЕНЕНИЕ ДУШИ',p:'Каждый ход Махито изучает форму фигуры. Три изучения позволяют изменить её тип.',s:['Касание души','Искажение формы','Самовоплощение совершенства'],d:['Помечает фигуру: следующий захват превращает её в пешку.','Меняет тип выбранной вражеской фигуры на пешку.','Создаёт область, где фигуры противника не могут получить защиту.'],fx:'soulshape'},
+'rimuru':{g:'ХИЩНИК И ВЕЛИКИЙ МУДРЕЦ',p:'Поглощённые фигуры дают навыки. Три поглощения открывают эволюцию Демон-лорда.',s:['Поглощение','Анализ','Демон-лорд'],d:['Поглощает пешку и получает её тип как адаптацию.','Сканирует выбранную фигуру и показывает её угрозу.','Эволюционирует: усиливает одну союзную фигуру до конца партии.'],fx:'predator'},
+'kratos':{g:'ЯРОСТЬ СПАРТАНЦА',p:'Получает ярость при потере союзников и захватах. На максимуме Кратос наносит удар без затрат энергии.',s:['Топор Левиафан','Клинки Хаоса','Спартанская ярость'],d:['Возвращает выбранную фигуру на исходную клетку после перемещения.','Огненная цепь сковывает соседние клетки.','На два хода усиливает пешки и коней.'],fx:'rage'},
+'invincible':{g:'БОЕВОЙ ИМПУЛЬС',p:'Каждый последовательный ход без пропуска наращивает импульс; потеря фигуры сбрасывает серию.',s:['Сверхзвуковой рывок','Вилтрумитский захват','Неудержимый'],d:['Перемещает коня без обычной траектории.','Прижимает выбранную цель к краю доски.','Прорыв по горизонтали с отбрасыванием фигур.'],fx:'momentum'},
+'omniman':{g:'ПЛАНЕТАРНОЕ ДАВЛЕНИЕ',p:'Захват ладьи, слона или коня повышает давление. Три уровня открывают воздушный таран.',s:['Удар сверху','Разгон','Красный след'],d:['Поражает цель и отбрасывает соседнюю пешку.','Перемещает ладью на свободную клетку по вертикали.','Таран по выбранной горизонтали.'],fx:'pressure'},
+'conquest':{g:'АРЕНА КОНКВЕСТА',p:'Выбирает цель для дуэли. Победа в дуэли даёт постоянный боевой заряд.',s:['Вызов на бой','Кровавый натиск','Победитель арены'],d:['Помечает вражескую фигуру как соперника.','Ударяет отмеченную цель и соседние клетки.','Если отмеченная цель уничтожена — получает дополнительный ход.'],fx:'duel'},
+'thragg':{g:'ИМПЕРАТОРСКИЙ ПРИКАЗ',p:'Каждый ход без отступления накапливает авторитет; на 3 авторитете армия получает приказ.',s:['Приказ наступать','Императорская стойка','Владыка Вилтрума'],d:['Пешки получают возможность пройти на две клетки.','Король и ферзь получают защиту на ход.','Принудительно меняет направление движения выбранной фигуры врага.'],fx:'authority'},
+'battlebeast':{g:'ЖАЖДА ДОСТОЙНОГО БОЯ',p:'Убийства фигур равной или большей ценности накапливают боевой раж.',s:['Охота','Кровавый след','Последний бой'],d:['Выбирает самую ценную доступную вражескую фигуру как добычу.','Усиливает коня, если тот атакует отмеченную добычу.','Если добыча ещё на доске, наносит ей тяжёлый удар.'],fx:'hunt'},
+'angstrom':{g:'МУЛЬТИВСЕЛЕНСКИЕ РАЗЛОМЫ',p:'Каждый ход создаёт нестабильность. Два разлома позволяют связать любые две пустые клетки.',s:['Портал','Сдвиг реальности','Разлом'],d:['Ставит портал: следующая своя фигура, вошедшая на него, переносится на парную клетку.','Меняет местами две выбранные фигуры.','Переставляет выбранную фигуру на любую пустую клетку.'],fx:'rift'},
+'atom_eve':{g:'МОЛЕКУЛЯРНАЯ ПЕРЕСТРОЙКА',p:'Каждый ход копит материю. Материя позволяет чинить пешки или менять тип фигуры.',s:['Розовый импульс','Перестройка','Материальный купол'],d:['Перестраивает пешку в другую пешку на соседней клетке.','Меняет тип союзной фигуры между конём и слоном.','Создаёт купол: три союзные фигуры получают защиту.'],fx:'matter'},
+'heimdall':{g:'ВСЕВИДЯЩИЙ СТРАЖ',p:'Предвидение отмечает угрозу после каждого хода. На трёх отметках можно отменить одно перемещение врага.',s:['Взор Асгарда','Шаг Биврёста','Предчувствие Рагнарёка'],d:['Отмечает самую продвинутую вражескую фигуру.','Переносит свою фигуру на клетку рядом с королём.','Откатывает последний ход противника, если он не захватил короля.'],fx:'sight'},
+'chiklentosik':{g:'СБОЙ РЕАЛЬНОСТИ',p:'Каждый ход бросает парадоксальный кубик: случайный бонус, но иногда случайная помеха.',s:['Глитч-метка','Откат хода','Перепись материи'],d:['Случайно меняет местами две фигуры противника.','Получает случайный бонус: энергию, щит или дополнительный шаг.','Перезапускает расположение всех пешек, не трогая королей.'],fx:'glitch'}
+};
+
+var RW_OPS={
+'stark':['shield','repair','drone'],
+'gojo':['freeze','repel','voidline'],
+'dio':['bombmark','drain','timefreeze'],
+'kira':['bombmark','detonate','bitesdust'],
+'vergil':['cutline','teleport','swap'],
+'naruto':['clone','rasengan','barion'],
+'goku':['instantmove','kamehameha','guard'],
+'vader':['choke','forcepush','darkside'],
+'naoya':['framefreeze','frameshift','frameburst'],
+'yuta':['katana','copyseal','rika'],
+'doom':['drone','seal','crossswap'],
+'aizen':['hypnosis','illusion','hogyo'],
+'madara':['fireline','susanoo','meteor'],
+'saitama':['normalpunch','herojump','seriouspunch'],
+'luffy':['rubberpunch','rubberdash','gear5'],
+'lelouch':['geass','castling','absoluteorder'],
+'alucard':['familiar','resurrect','release'],
+'makima':['control','sacrifice','command'],
+'escanor':['sunbeam','pride','theone'],
+'asta':['blackslash','dispel','blackform'],
+'yoriichi':['sunbreath','flamedance','thirteenth'],
+'mob':['telekinesis','barrier','psychicburst'],
+'mahito':['soultouch','transfigure','domain'],
+'rimuru':['predator','analyze','demonlord'],
+'kratos':['leviathan','chaoschain','spartanrage'],
+'invincible':['supersonic','viltrumitegrip','unstoppable'],
+'omniman':['overhead','accelerate','redtrail'],
+'conquest':['challenge','bloodrush','arena'],
+'thragg':['advance','imperialguard','viltrumorder'],
+'battlebeast':['huntmark','bloodlust','lastfight'],
+'angstrom':['portal','realityswap','riftwalk'],
+'atom_eve':['matterbuild','molecularshift','dome'],
+'heimdall':['watchmark','bifrostguard','gjallarhorn'],
+'chiklentosik':['glitchmark','rollback','realityedit']
+};
+var RW_COSTS=[2,4,6];
+var rwPending=null;
+function rwDescription(op){var d={
+shield:'Выбери свою фигуру: получит щит на 2 хода.',guard:'Выбери союзника, которого нужно защитить на 2 хода.',rika:'Выбери фигуру: Рика защитит её на 2 хода.',pride:'Выбери союзника для щита на 2 хода.',bifrostguard:'Выбери союзную фигуру для защиты Биврёстом.',hogyo:'Выбери фигуру, которую укрепит Хогёку.',
+repair:'Выбери свою пешку: она превратится в ферзя.',drone:'Выбери пустую клетку для защитного дрона-пешки.',clone:'Выбери пустую клетку для теневого клона-пешки.',familiar:'Выбери пустую клетку для фамильяра-пешки.',resurrect:'Выбери пустую клетку для возрождённой пешки.',matterbuild:'Выбери пустую клетку, где Ева создаст пешку.',bitesdust:'Выбери пустую клетку для возвращения пешки.',rollback:'Отмени последний ход противника и верни доску в предыдущее состояние.',
+freeze:'Выбери конкретную фигуру врага: она пропустит 2 хода.',timefreeze:'Выбери фигуру врага: остановит её и заставит противника пропустить следующий ход.',framefreeze:'Выбери врага, которого Наоя зафиксирует на 2 хода.',seal:'Выбери врага для печати на 2 хода.',choke:'Выбери фигуру, которую Вейдер задушит Силой на 2 хода.',hypnosis:'Выбери фигуру врага для гипноза на 2 хода.',control:'Выбери фигуру врага, которую Макима подчинит на 2 хода.',geass:'Выбери фигуру для приказа «Замри» на 2 хода.',leviathan:'Выбери врага, которого заморозит Левиафан.',viltrumitegrip:'Выбери врага для захвата и обездвиживания.',command:'Выбери фигуру врага, которую приказ заставит отступить.',gjallarhorn:'Выбери врага, которого остановит рог Хеймдалля.',glitchmark:'Выбери вражескую фигуру для двухходового сбоя.',soultouch:'Выбери врага: касание души обездвижит его на 2 хода.',
+repel:'Выбери врага: Красный отбросит его на клетку назад.',forcepush:'Выбери врага для толчка Силой на одну клетку.',rasengan:'Выбери врага: Расенган отбросит его на клетку.',rubberpunch:'Выбери врага для резинового удара и отбрасывания.',telekinesis:'Выбери врага: Моб сдвинет его на одну клетку.',
+katana:'Выбери вражескую фигуру (кроме короля) для точного уничтожения.',blackslash:'Выбери врага для разреза антимагическим мечом.',normalpunch:'Выбери врага для обычного удара Сайтамы.',seriouspunch:'Выбери врага: серьёзный удар уничтожит вражеские фигуры на его горизонтали.',overhead:'Выбери вражескую фигуру для удара сверху.',
+detonate:'Выбери ранее помеченную бомбой фигуру для подрыва.',lastfight:'Выбери ранее отмеченную добычу для завершающего удара.',bloodrush:'Выбери отмеченную цель дуэли для добивания.',
+teleport:'Сначала выбери свою фигуру, затем свободную клетку назначения.',instantmove:'Выбери свою фигуру, затем свободную клетку для мгновенного перемещения.',frameshift:'Выбери свою фигуру, затем пустую клетку для рывка.',herojump:'Выбери свою фигуру, затем пустую клетку для прыжка.',rubberdash:'Выбери свою фигуру, затем пустую клетку для резинового рывка.',supersonic:'Выбери союзника, затем клетку для сверхзвукового перемещения.',portal:'Выбери свою фигуру, затем свободную клетку выхода из портала.',riftwalk:'Выбери вражескую фигуру, затем пустую клетку: разлом перенесёт её туда.',accelerate:'Выбери свою ладью, затем пустую клетку на той же вертикали.',flamedance:'Выбери своего слона, затем пустую клетку на его диагонали.',
+swap:'Выбери две свои фигуры для обмена местами.',castling:'Выбери две свои фигуры для тактической рокировки.',illusion:'Выбери две вражеские фигуры: Айзен поменяет их местами.',crossswap:'Выбери свою фигуру, затем вражескую для межстороннего обмена.',realityswap:'Выбери любые две фигуры (кроме королей) для сбоя реальности.',copyseal:'Выбери вражескую фигуру, затем свою пешку: пешка скопирует её тип.',
+cutline:'Выбери врага: разрез оглушит вражеские фигуры по соседним направлениям.',voidline:'Выбери врага: Пустотный Пурпур пройдёт по его вертикали.',kamehameha:'Выбери врага: Камехамеха уничтожит вражеские фигуры на его горизонтали.',fireline:'Выбери врага: огненная линия остановит фигуры на его вертикали.',thirteenth:'Выбери врага: 13-я форма уничтожит фигуры на его диагонали.',theone:'Выбери врага: The One уничтожит фигуры на диагонали.',redtrail:'Выбери врага: красный след уничтожит фигуры на горизонтали.',frameburst:'Выбери врага: временной разрыв остановит соседние фигуры.',chaoschain:'Выбери врага: цепи оглушат фигуры вокруг цели.',meteor:'Выбери пустую клетку: метеорит ударит по соседним клеткам.',
+darkside:'Выбери вражескую фигуру: тёмная сторона подавит её сектор.',release:'Выбери вражескую фигуру: Level 0 накроет её сектор фамильярами.',psychicburst:'Выбери вражескую фигуру: психический взрыв охватит сектор.',unstoppable:'Выбери вражескую фигуру: прорыв остановит фигуры в секторе.',domain:'Выбери вражескую фигуру: территория Махито подавит сектор.',blackform:'Выбери врага как точку фокуса: антимагия снимет эффекты со всей армии врага.',
+dispel:'Выбери вражескую фигуру, чтобы снять с неё щит и обездвиживание.',transfigure:'Выбери врага: Махито превратит его в пешку.',realityedit:'Выбери врага: сбой перепишет его в пешку.',demonlord:'Выбери свою пешку: Римуру эволюционирует её в ферзя.',molecularshift:'Выбери своего слона: Ева перестроит его в коня.',
+analyze:'Выбери врага для анализа и отметки его позиции.',watchmark:'Выбери вражескую фигуру, которую Хеймдалль будет отслеживать.',huntmark:'Выбери добычу: Боевой Зверь отметит её для добивания.',challenge:'Выбери противника для дуэли Конквеста.',bombmark:'Выбери вражескую фигуру: бомба взорвётся, когда она попытается ходить.',copysealMark:'Выбери вражескую фигуру для копирования техники.',absoluteorder:'Выбери фигуру врага: абсолютный приказ заставит его пропустить ход.',sacrifice:'Выбери свою пешку: контракт пожертвует ею, защищая короля.',
+susanoo:'Выбери свою фигуру: Сусаноо защитит союзников вокруг неё.',barrier:'Выбери союзника: психический барьер защитит ближайших союзников.',dome:'Выбери союзника: купол защитит фигуры вокруг него.',spartanrage:'Выбери союзника: ярость защитит ближайших союзников.',imperialguard:'Выбери фигуру для усиленного императорского щита.',advance:'Выбери свою пешку: она получит защиту и ускорит наступление.',gear5:'Выбери союзника: Gear Fifth даст ему щит и дополнительную инициативу.',barion:'Выбери союзника: режим Бариона усилит его и даст дополнительную инициативу.',arena:'Выбери бойца: арена усилит его и даст дополнительную инициативу.',bloodlust:'Выбери своего коня для усиления боевым ражем.',drain:'Выбери вражескую пешку: поглоти её и верни 2⚡.',sunbeam:'Выбери врага: солнечный луч оглушит вражеские фигуры на диагонали.',sunbreath:'Выбери врага: Дыхание солнца оглушит фигуры на диагонали.',predator:'Выбери вражескую пешку для поглощения и восстановления 2⚡.',viltrumorder:'Выбери врага: императорский приказ остановит его на 2 хода.'
+};return d[op]||'Выбери указанную фигуру или клетку на доске; эффект применится только к выбранной цели.';}
+function rwSkillList(id){
+ var k=REWORK_KITS[id],ops=RW_OPS[id];if(!k||!ops)return null;
+ return [0,1,2].map(function(slot){return {n:k.s[slot]+' ('+RW_COSTS[slot]+'⚡)',d:rwDescription(ops[slot]),c:RW_COSTS[slot],ok:true,fn:function(){startReworkSkill(id,slot);}};});
+}
+function rwMode(op){
+ if(['shield','guard','rika','susanoo','pride','barrier','spartanrage','imperialguard','bifrostguard','dome','hogyo','gear5','barion','arena'].includes(op))return 'ally';
+ if(op==='repair'||op==='advance'||op==='demonlord'||op==='sacrifice')return 'allyPawn';
+ if(op==='molecularshift')return 'allyBishop';
+ if(op==='bloodlust')return 'allyKnight';
+ if(['drone','clone','familiar','resurrect','matterbuild','meteor','bitesdust'].includes(op))return 'empty';
+ if(op==='rollback')return 'instant';
+ if(op==='riftwalk')return 'enemyThenEmpty';
+ if(['teleport','instantmove','frameshift','herojump','rubberdash','supersonic','portal','accelerate','flamedance'].includes(op))return 'allyThenEmpty';
+ if(['swap','castling'].includes(op))return 'allyThenAlly';
+ if(op==='illusion')return 'enemyThenEnemy';
+ if(op==='copyseal')return 'enemyThenAllyPawn';
+ if(op==='crossswap')return 'allyThenEnemy';
+ if(op==='realityswap')return 'anyThenAny';
+ if(['repair'].includes(op))return 'allyPawn';
+ if(['drain','predator'].includes(op))return 'enemyPawn';
+ return 'enemy';
+}
+function startReworkSkill(id,slot){
+ if(turn!=myCol||gameOver||tgt||rwPending)return;
+ var cost=RW_COSTS[slot] || 8;if(mana<cost){logMsg('Недостаточно энергии: нужно '+cost+'⚡.');return;}
+ var op=RW_OPS[id][slot] || (RW_EXTRA[id]&&RW_EXTRA[id].op),mode=rwMode(op);
+ if(op==='rollback'&&prevBoard===board){logMsg('Пока нет предыдущего хода, который можно отменить.');return;}
+ rwPending={id:id,slot:slot,op:op,mode:mode,stage:0,first:-1,cost:cost};
+ if(mode==='instant'){applyReworkSkill(-1);return;}
+ logMsg('🎯 '+REWORK_KITS[id].s[slot]+': '+rwPrompt(mode,0)+'. Энергия пока не списана. Нажми «Отменить выбор цели», чтобы выйти.');
+ draw();ui();
+}
+function rwPrompt(mode,stage){
+ if(mode==='ally')return 'выбери свою фигуру';
+ if(mode==='allyPawn')return 'выбери свою пешку';
+ if(mode==='allyBishop')return 'выбери своего слона';
+ if(mode==='allyKnight')return 'выбери своего коня';
+ if(mode==='enemyPawn')return 'выбери вражескую пешку';
+ if(mode==='enemyThenEnemy')return stage===0?'выбери первую вражескую фигуру':'выбери вторую вражескую фигуру';
+ if(mode==='enemyThenAllyPawn')return stage===0?'выбери вражескую фигуру, чью форму копируешь':'выбери свою пешку для превращения';
+ if(mode==='enemyThenEmpty')return stage===0?'выбери вражескую фигуру для изгнания':'выбери пустую клетку, куда отправить врага';
+ if(mode==='allyThenEnemy')return stage===0?'выбери свою фигуру':'выбери вражескую фигуру';
+ if(mode==='anyThenAny')return stage===0?'выбери первую фигуру':'выбери вторую фигуру';
+ if(mode==='empty')return 'выбери свободную клетку';
+ if(mode==='enemy')return 'выбери вражескую фигуру';
+ if(mode==='allyThenEmpty')return stage===0?'выбери свою фигуру для перемещения':'выбери свободную клетку назначения';
+ if(mode==='allyThenAlly')return stage===0?'выбери первую свою фигуру':'выбери вторую свою фигуру';
+ return 'выбери цель';
+}
+function rwTargetValid(i){
+ if(!rwPending)return false;
+ var mode=rwPending.mode,stage=rwPending.stage,p=board.charAt(i),c=colOf(p),t=p.toLowerCase();
+ if(mode==='empty')return p==='.';
+ if(mode==='ally')return c===myCol && t!=='k';
+ if(mode==='allyPawn')return c===myCol&&t==='p';
+ if(mode==='allyBishop')return c===myCol&&t==='b';
+ if(mode==='allyKnight')return c===myCol&&t==='n';
+ if(mode==='enemyPawn')return c===enCol()&&t==='p';
+ if(mode==='enemyThenEnemy')return c===enCol()&&t!=='k'&&(stage===0||i!==rwPending.first);
+ if(mode==='enemyThenAllyPawn')return stage===0?c===enCol()&&t!=='k':c===myCol&&t==='p';
+ if(mode==='enemyThenEmpty')return stage===0?c===enCol()&&t!=='k':p==='.';
+ if(mode==='allyThenEnemy')return stage===0?c===myCol&&t!=='k':c===enCol()&&t!=='k';
+ if(mode==='anyThenAny')return p!=='.'&&t!=='k'&&(stage===0||i!==rwPending.first);
+ if(mode==='enemy')return c===enCol()&&t!=='k';
+ if(mode==='allyThenEmpty'){if(stage===0){if(c!==myCol||t==='k')return false;if(rwPending.op==='accelerate'&&t!=='r')return false;if(rwPending.op==='flamedance'&&t!=='b')return false;return true;}if(p!=='.')return false;if(rwPending.op==='accelerate')return i%8===rwPending.first%8;if(rwPending.op==='flamedance')return Math.abs(Math.floor(i/8)-Math.floor(rwPending.first/8))===Math.abs(i%8-rwPending.first%8);return true;}
+ if(mode==='allyThenAlly')return c===myCol&&t!=='k'&&(stage===0||i!==rwPending.first);
+ return false;
+}
+function rwCompleteTarget(i){
+ if(!rwPending||!rwTargetValid(i))return;
+ if(rwPending.mode==='allyThenEmpty'&&rwPending.stage===0){rwPending.first=i;rwPending.stage=1;logMsg('Выбрана фигура. Теперь '+rwPrompt(rwPending.mode,1)+'.');draw();ui();return;}
+ if(['allyThenAlly','enemyThenEnemy','allyThenEnemy','anyThenAny','enemyThenAllyPawn','enemyThenEmpty'].includes(rwPending.mode)&&rwPending.stage===0){rwPending.first=i;rwPending.stage=1;logMsg('Первая фигура выбрана. Теперь '+rwPrompt(rwPending.mode,1)+'.');draw();ui();return;}
+ applyReworkSkill(i);
+}
+function rwSetPiece(i,p){setAt(i,p);}
+function rwPush(i,steps){
+ var p=board.charAt(i),dir=colOf(p)==='w'?-1:1,r=Math.floor(i/8),c=i%8,dest=r+dir*steps;
+ if(dest>=0&&dest<8&&board.charAt(dest*8+c)==='.') {var to=dest*8+c;if(shd[i]){shd[to]=shd[i];delete shd[i];}if(web[i]){web[to]=web[i];delete web[i];}setAt(to,p);setAt(i,'.');return true;}
+ web[i]=2;return false;
+}
+function rwArea(i,kind){
+ var r=Math.floor(i/8),c=i%8,n=0;
+ for(var y=0;y<8;y++)for(var x=0;x<8;x++){
+  var j=y*8+x;if(colOf(board.charAt(j))!==enCol()||board.charAt(j).toLowerCase()==='k')continue;
+  var dr=Math.abs(y-r),dc=Math.abs(x-c),hit=kind==='cross'?(dr+dc<=1):kind==='square'?(dr<=1&&dc<=1):kind==='row'||kind==='killrow'?(y===r):kind==='col'?(x===c):kind==='diag'||kind==='killdiag'?(dr===dc):false;
+  if(hit){if(kind==='burn'||kind==='killrow'&&y===r||kind==='killdiag'&&dr===dc||kind==='square'&&dr+dc===0){setAt(j,'.');delete web[j];delete shd[j];n++;}else{web[j]=2;n++;}}
+ }
+ return n;
+}
+function applyReworkSkill(target){
+ var q=rwPending;if(!q)return;var id=q.id,slot=q.slot,op=q.op,a=q.first,b=target,own=myCol,e=enCol(),msg='',ban='ТЕХНИКА: '+((REWORK_KITS[id].s[slot]) || (RW_EXTRA[id]&&RW_EXTRA[id].s) || 'Сигнатурная техника');
+ if(mana<q.cost){rwPending=null;logMsg('Недостаточно энергии.');draw();ui();return;}
+ // Проверка второго шага до списания энергии.
+ if(q.mode==='allyThenEmpty'&&q.stage===1&&board.charAt(a)==='.')return;
+ if(['allyThenAlly','enemyThenEnemy','allyThenEnemy','anyThenAny','enemyThenAllyPawn','enemyThenEmpty'].includes(q.mode)&&q.stage===1&&board.charAt(a)==='.')return;
+ var rewindBoard=prevBoard;prevBoard=board;mana-=q.cost;rwPending=null;
+ var p=b>=0?board.charAt(b):'.',t=p.toLowerCase(),k=board.indexOf(own==='w'?'K':'k');
+ switch(op){
+ case 'shield':case 'guard':case 'rika':case 'pride':case 'bifrostguard':case 'hogyo':
+  shd[b]=2;msg='🛡️ Защита наложена именно на выбранную фигуру на 2 хода.';break;
+ case 'repair':setAt(b,own==='w'?'Q':'q');msg='🔧 Нано-броня перестроила выбранную пешку в ферзя.';break;
+ case 'drone':case 'clone':case 'familiar':case 'resurrect':case 'matterbuild':case 'bitesdust':
+  setAt(b,own==='w'?'P':'p');msg='✨ Союзная пешка создана на выбранной свободной клетке.';break;
+ case 'freeze':case 'framefreeze':case 'seal':case 'choke':case 'hypnosis':case 'control':case 'geass':case 'leviathan':case 'viltrumitegrip':case 'command':case 'gjallarhorn':case 'glitchmark':case 'soulTouch':case 'soultouch':
+  web[b]=2;msg='❄️ Выбранная вражеская фигура обездвижена на 2 хода.';break;
+ case 'katana':case 'blackslash':case 'normalpunch':case 'overhead':
+  setAt(b,'.');delete web[b];delete shd[b];msg='💥 Уничтожена именно выбранная вражеская фигура.';break;
+ case 'detonate':case 'lastfight':case 'bloodrush':
+  var requiredMark=op==='detonate'?rwMarksW[own]:rwHuntMarks[own];if(requiredMark!==b){mana=Math.min(20,mana+q.cost);rwPending={id:id,slot:slot,op:op,mode:'enemy',stage:0,first:-1,cost:q.cost};logMsg('Сначала отметь именно эту фигуру своей первой способностью. Энергия не списана.');draw();ui();return;}
+  setAt(b,'.');if(op==='detonate')delete rwMarksW[own];else delete rwHuntMarks[own];delete web[b];msg='💥 Отмеченная добыча уничтожена точечным ударом.';break;
+ case 'drain':case 'predator':
+  setAt(b,'.');mana=Math.min(20,mana+2);msg='🩸 Поглощена выбранная пешка; возвращено 2⚡.';break;
+ case 'repel':case 'forcepush':case 'rasengan':case 'rubberpunch':case 'command':case 'telekinesis':
+  rwPush(b,1);msg='👊 Выбранная фигура отброшена на клетку; если путь закрыт — оглушена.';break;
+ case 'teleport':case 'instantmove':case 'frameshift':case 'herojump':case 'rubberdash':case 'supersonic':case 'portal':case 'riftwalk':case 'accelerate':case 'flamedance':
+  setAt(b,board.charAt(a));setAt(a,'.');if(shd[a]){shd[b]=shd[a];delete shd[a];}if(web[a]){web[b]=web[a];delete web[a];}msg='🌀 Перемещена выбранная фигура на выбранную свободную клетку.';break;
+ case 'swap':case 'castling':case 'illusion':case 'crossswap':case 'realityswap':
+  var pa=board.charAt(a),pb=board.charAt(b),sa=shd[a],sb=shd[b],wa=web[a],wb=web[b];setAt(a,pb);setAt(b,pa);delete shd[a];delete shd[b];delete web[a];delete web[b];if(sb)shd[a]=sb;if(sa)shd[b]=sa;if(wb)web[a]=wb;if(wa)web[b]=wa;msg='♟️ Две выбранные фигуры поменялись местами вместе со своими эффектами.';break;
+ case 'cutline':case 'voidline':case 'kamehameha':case 'fireline':case 'thirteenth':case 'theone':case 'redtrail':case 'frameburst':case 'chaoschain':case 'seriouspunch':
+  var kind=['kamehameha','redtrail','seriouspunch'].includes(op)?'killrow':['fireline','voidline'].includes(op)?'col':['thirteenth','theone'].includes(op)?'killdiag':'cross';
+  var n=rwArea(b,kind);msg='⚔️ Техника прошла по выбранной линии/направлению. Затронуто фигур: '+n+'.';break;
+ case 'meteor':var n=rwArea(b,'square');msg='☄️ Метеорит ударил в выбранную пустую клетку; зона поражения отмечена.';break;
+ case 'sunbeam':case 'sunbreath':var n=rwArea(b,'diag');msg='☀️ Солнечная техника прошла по диагонали от выбранной цели: '+n+'.';break;
+ case 'darkside':case 'domain':case 'release':case 'psychicburst':case 'unstoppable':
+  var n=rwArea(b,'square');msg='🌌 Выбранный сектор подавлен: '+n+' вражеских фигур затронуто.';break;
+ case 'blackform':
+  var n=0;for(var z=0;z<64;z++)if(colOf(board.charAt(z))===e){delete shd[z];delete web[z];n++;}msg='⚫ Антимагия сняла защиту и контроль со всех вражеских фигур ('+n+').';break;
+ case 'dispel':delete web[b];delete shd[b];msg='✨ Эффекты сняты с выбранной фигуры.';break;
+ case 'realityedit':setAt(b,e==='w'?'P':'p');msg='🪄 Сбой переписал выбранную фигуру в пешку.';break;
+ case 'transfigure':setAt(b,e==='w'?'P':'p');msg='🧬 Выбранная вражеская фигура превращена в пешку.';break;
+ case 'demonlord':if(t==='p')setAt(b,own==='w'?'Q':'q');msg='👑 Выбранная пешка эволюционировала в ферзя.';break;
+ case 'molecularshift':if(t==='b')setAt(b,own==='w'?'N':'n');msg='🧬 Выбранный слон перестроен в коня.';break;
+ case 'analyze':msg='📖 Анализ завершён: выбрана фигура «'+({p:'пешка',n:'конь',b:'слон',r:'ладья',q:'ферзь'}[t]||'цель')+'». Её положение отмечено.';web[b]=1;break;
+ case 'watchmark':rwWatchMarks[own]=b;msg='👁️ Хеймдалль пометил выбранную угрозу для наблюдения.';break;
+ case 'huntmark':case 'challenge':rwHuntMarks[own]=b;msg='⚔️ Цель дуэли отмечена. Следующий приём по ней получит особый эффект.';break;
+ case 'bombmark':rwMarksW[own]=b;msg='💣 Бомба установлена на выбранной фигуре. Взорвётся, когда она попытается сделать ход.';break;
+ case 'copyseal':var source=board.charAt(a);setAt(b,own==='w'?source.toUpperCase():source.toLowerCase());msg='📜 Техника скопирована: выбранная пешка приняла форму вражеской фигуры.';break;
+ case 'absoluteorder':skipCol=e;skipCount=1;msg='👁️ Абсолютный приказ: противник пропустит следующий ход.';break;
+ case 'timefreeze':web[b]=2;skipCol=e;skipCount=1;msg='⏱️ ZA WARUDO: выбранная фигура заморожена, противник пропустит следующий ход.';break;
+ case 'rollback':if(rewindBoard)board=rewindBoard;msg='🌀 Последний ход противника отменён: позиция возвращена к состоянию до него.';break;
+ case 'sacrifice':
+  if(k>=0)shd[k]=3;setAt(b,'.');msg='📜 Контракт пожертвовал выбранной пешкой и защитил короля.';break;
+ case 'susanoo':case 'barrier':case 'dome':case 'spartanrage':
+  var ar=Math.floor(b/8),ac=b%8;for(var z=0;z<64;z++)if(colOf(board.charAt(z))===own&&Math.abs(Math.floor(z/8)-ar)<=1&&Math.abs(z%8-ac)<=1)shd[z]=2;msg='🛡️ Выбранная точка стала центром защитной зоны.';break;
+ case 'bloodlust':shd[b]=2;msg='🩸 Боевой раж усилил выбранного коня.';break;
+ case 'imperialguard':shd[b]=3;msg='👑 Выбранная фигура получила усиленную защиту.';break;
+ case 'advance':shd[b]=2;extra=true;msg='👑 Выбранная пешка получила защиту и ускорила наступление.';break;
+ case 'gear5':extra=true;shd[b]=1;msg='☀️ Gear Fifth усилил выбранную фигуру и дал дополнительную инициативу.';break;
+ case 'barion':extra=true;shd[b]=2;msg='🦊 Режим Бариона усилил выбранную фигуру и дал дополнительную инициативу.';break;
+ case 'arena':extra=true;shd[b]=2;msg='⚔️ Арена Конквеста усилила выбранного бойца и дала инициативу.';break;
+ default:
+  if(p&&colOf(p)===e&&t!=='k'){web[b]=2;msg='🎯 Выбранная цель обездвижена.';}else{extra=true;msg='⚡ Способность активирована.';}
+ }
+ endTurn(msg,ban,'fx-gojo','✦');
+}
+function cancelReworkTarget(){if(!rwPending)return;rwPending=null;logMsg('Выбор способности отменён. Энергия не потрачена.');draw();ui();}
+
+
+
+var RW_EXTRA={
+ invincible:{s:'💥 Вилтрумитский прорыв',op:'frameburst'},
+ omniman:{s:'🔴 Красный след: Планетарный таран',op:'seriouspunch'},
+ conquest:{s:'⚔️ Кровавое добивание',op:'bloodrush'},
+ thragg:{s:'👑 Императорская защита',op:'imperialguard'},
+ battlebeast:{s:'🩸 Ярость достойного боя',op:'bloodlust'},
+ angstrom:{s:'🌀 Переплетение реальностей',op:'realityswap'},
+ atom_eve:{s:'💗 Эволюция материи',op:'demonlord'}
+};
+function rwSkillListExtended(id){
+ var base=rwSkillList(id);
+ if(!base)return null;
+ var ex=RW_EXTRA[id];
+ if(ex)base.push({n:ex.s+' (8⚡)',d:rwDescription(ex.op),c:8,ok:true,fn:function(){startReworkSkill(id,3);}});
+ return base;
+}
+
+
+function fourthAbility(id){
+ var defs={
+  thanos:{kind:'rewind',name:'⏪ Откат одной фигуры',cost:4,desc:'Возвращает только фигуру, сделавшую последний обычный ход, на прежнюю клетку.'},
+  stark:{kind:'clone',name:'✧ Эхо-воина',cost:5,desc:'Сначала выбери свою фигуру, затем пустую клетку. Клон исчезнет после 3 твоих ходов.'},
+  gojo:{kind:'infinity',name:'♾️ Безграничность',cost:2,desc:'Выбери любую свою фигуру: она неуязвима 3 хода. Активация не расходует ход.'},
+  dio:{kind:'time',name:'⏱️ ZA WARUDO!',cost:5,desc:'Перехватывает ход противника и даёт тебе два хода подряд.',interrupt:true},
+  sukuna:{kind:'blackhole',name:'🕳️ Чёрная дыра 2×2',cost:12,desc:'Выбери верхний левый угол области 2×2. Поглощает фигуры, но не королей.'},
+  kira:{kind:'mine',name:'💣 Скрытая мина',cost:3,desc:'Выбери пустую клетку. Мину видишь только ты; первая вражеская фигура, наступившая на неё, погибнет.'},
+  vergil:{kind:'clone',name:'✧ Эхо-воина',cost:5,desc:'Скопируй свою фигуру на выбранную пустую клетку на 3 твоих хода.'},
+  naruto:{kind:'control',name:'🌀 Подчинение',cost:7,desc:'Перекрашивает выбранную вражескую фигуру на один ход: она временно под твоим контролем.'},
+  goku:{kind:'blackhole',name:'🕳️ Гравитационный коллапс',cost:10,desc:'Выбери область 2×2: все фигуры внутри затягиваются и уничтожаются, кроме королей.'},
+  vader:{kind:'control',name:'🌀 Подчинение',cost:7,desc:'На один ход меняет сторону выбранной вражеской фигуры.'},
+  hakari:{kind:'clone',name:'✧ Эхо-воина',cost:5,desc:'Скопируй выбранную свою фигуру на 3 своих хода.'},
+  naoya:{kind:'forced',name:'👁️ Принудительный кадр',cost:8,desc:'Выбери вражескую фигуру и клетку её легального хода: противник обязан выполнить именно его.'},
+  yuta:{kind:'rewind',name:'⏪ Переписывание судьбы',cost:5,desc:'Откатывает последнее перемещение одной фигуры, не возвращая всю доску.'},
+  doom:{kind:'reflect',name:'🪞 Отражение',cost:5,desc:'Тайно отражает следующую вражескую способность обратно в её владельца.'},
+  aizen:{kind:'control',name:'🌀 Подчинение',cost:7,desc:'На один ход получаешь контроль над выбранной вражеской фигурой.'},
+  madara:{kind:'blackhole',name:'🕳️ Чёрная дыра 2×2',cost:10,desc:'Уничтожает фигуры в выбранной области 2×2, кроме королей.'},
+  saitama:{kind:'blackhole',name:'🕳️ Гравитационный коллапс',cost:12,desc:'Поглощает фигуры в выбранной области 2×2, кроме королей.'},
+  luffy:{kind:'clone',name:'✧ Эхо-воина',cost:5,desc:'Копирует выбранную свою фигуру на 3 своих хода.'},
+  lelouch:{kind:'forced',name:'👁️ Приказ',cost:7,desc:'Выбери вражескую фигуру и её следующий легальный ход: противник обязан выполнить его.'},
+  alucard:{kind:'clone',name:'✧ Теневой двойник',cost:6,desc:'Создаёт временную копию выбранной своей фигуры на 3 твоих хода.'},
+  makima:{kind:'control',name:'🌀 Подчинение',cost:8,desc:'На один ход получаешь контроль над выбранной вражеской фигурой.'},
+  escanor:{kind:'blackhole',name:'🕳️ Чёрная дыра 2×2',cost:12,desc:'Поглощает фигуры в выбранной области 2×2, кроме королей.'},
+  asta:{kind:'time',name:'⏳ Остановка времени',cost:8,desc:'Противник пропускает следующий ход. Высокая стоимость.'},
+  yoriichi:{kind:'rewind',name:'⏪ Переписывание судьбы',cost:4,desc:'Откатывает последнее перемещение одной фигуры.'},
+  mob:{kind:'blackhole',name:'🕳️ Гравитационный коллапс',cost:10,desc:'Поглощает фигуры в выбранной области 2×2, кроме королей.'},
+  megumi:{kind:'clone',name:'✧ Теневой двойник',cost:5,desc:'Сначала выбери свою фигуру, затем клетку высадки. Клон исчезнет через 3 твоих хода.'},
+  mahito:{kind:'control',name:'🌀 Подчинение',cost:7,desc:'На один ход получаешь контроль над выбранной вражеской фигурой.'},
+  rimuru:{kind:'blackhole',name:'🕳️ Чёрная дыра 2×2',cost:10,desc:'Поглощает фигуры в выбранной области 2×2, кроме королей.'},
+  kratos:{kind:'blackhole',name:'🕳️ Гравитационный коллапс',cost:10,desc:'Поглощает фигуры в выбранной области 2×2, кроме королей.'},
+  invincible:{kind:'blackhole',name:'🕳️ Гравитационный коллапс',cost:10,desc:'Поглощает фигуры в выбранной области 2×2, кроме королей.'},
+  omniman:{kind:'blackhole',name:'🕳️ Чёрная дыра 2×2',cost:12,desc:'Уничтожает фигуры в выбранной области 2×2, кроме королей.'},
+  conquest:{kind:'deathmark',name:'☠️ Смертельная метка',cost:5,desc:'Помечает выбранную фигуру: если она попытается сделать ход, немедленно погибнет.'},
+  thragg:{kind:'forced',name:'👁️ Приказ регента',cost:8,desc:'Выбери фигуру врага и точную клетку: следующий ход должен быть именно таким.'},
+  battlebeast:{kind:'chainmark',name:'⛓️ Цепная реакция',cost:7,desc:'Помечает фигуру: при её попытке движения она и соседние вражеские фигуры будут уничтожены.'},
+  angstrom:{kind:'spatialTrap',name:'🌀 Пространственная ловушка',cost:5,desc:'Выбери скрытую клетку-ловушку и отдельную клетку назначения. Первая вражеская фигура, вошедшая в ловушку, мгновенно переместится в назначенное место.'},
+  atom_eve:{kind:'rewind',name:'⏪ Переписывание материи',cost:5,desc:'Откатывает последнее перемещение одной фигуры.'},
+  heimdall:{kind:'clone',name:'✧ Эхо-воина',cost:4,desc:'Скопируй свою фигуру на выбранную пустую клетку на 3 твоих хода.'}
+ };
+ var x=defs[id]; if(!x)return null;
+ var fn=function(){
+  if(x.kind==='clone')setTgt('clone_piece',x.cost);
+  else if(x.kind==='rewind')setTgt('rewind_piece',x.cost);
+  else if(x.kind==='forced')setTgt('heimdall_piece',x.cost);
+  else if(x.kind==='control')setTgt('convert_piece',x.cost);
+  else if(x.kind==='blackhole')setTgt('blackhole',x.cost);
+  else if(x.kind==='mine')setTgt('mine',x.cost);
+  else if(x.kind==='deathmark')setTgt('deathmark_piece',x.cost);
+  else if(x.kind==='chainmark')setTgt('chainmark_piece',x.cost);
+  else if(x.kind==='spatialTrap')setTgt('spatial_trap_1',x.cost);
+  else if(x.kind==='infinity')setTgt('inf3',x.cost);
+  else if(x.kind==='time'){if(id==='dio')useDio();else{if(mana<x.cost)return;mana-=x.cost;skipCol=enCol();skipCount=1;endTurn('⏳ Время остановлено: противник пропускает следующий ход.','ОСТАНОВКА ВРЕМЕНИ!','fx-zawarudo','⏳');}}
+  else if(x.kind==='reflect')useReflect();
+ };
+ return {n:x.name+' ('+x.cost+'⚡)',d:x.desc,c:x.cost,ok:x.kind==='rewind'?!!lastMove:true,interrupt:!!x.interrupt,fn:fn};
+}
+function getSkills(id){
+ if(id==='chiklentosik')return getSkillsLegacy(id); // хаотичный персонаж — намеренное исключение: расширенный набор
+ var base=[];
+ if(id==='megumi'){
+  var mhView=mahoragaState[myCol]||mahoragaState.w;
+  base=[
+   {n:'🐺 Божественные псы (3⚡)',d:'Отмечают до двух наиболее ценных вражеских фигур: их следующий манёвр будет сорван.',c:3,ok:true,fn:useMegumiDivineDogs},
+   {n:'🦅 Нуэ — Грозовой захват (4⚡)',d:'Поставь скрытую грозовую ловушку на пустую клетку; вошедшая фигура будет оглушена.',c:4,ok:true,fn:useMegumiNue},
+   {n:mhView.active?'⚙️ Скрытая адаптация Махораги (5⚡)':'⚙️ Призыв Махораги (20⚡)',d:mhView.active?'Можно активировать в любой момент, в том числе перехватить ход противника. Даёт два хода подряд; защита и активация полностью скрыты от врага.':'Король пробуждает Махорагу: получает ровно 2 дополнительные жизни и скрытую адаптацию.',c:mhView.active?5:20,ok:mhView.active?(mhView.adapt===0&&mhView.lock===0):true,anytime:!!mhView.active,interrupt:!!mhView.active,fn:mhView.active?function(){useMahoragaAdaptation(myCol||'w');}:useMegumiMahoraga}
+  ];
+ }else if(id==='thanos'){
+  // Танос — отдельная механика: 6 Камней Бесконечности + 7-й навык «Щелчок».
+  // Не включать в общую схему 3+1.
+  return getSkillsLegacy(id);
+ }else if(id==='hakari'||id==='sukuna'||id==='heimdall'){
+  base=getSkillsLegacy(id).slice(0,3);
+ }else{
+  base=rwSkillList(id)||getSkillsLegacy(id).slice(0,3);
+  base=base.slice(0,3);
+ }
+ var fourth=fourthAbility(id);
+ if(fourth)base.push(fourth);
+ return base.slice(0,4);
+}
+
+function getSkillsLegacy(id) {
+  if (id == 'thanos') {
+    var st = myStones();
+    var all6 = countStones(st) >= 6;
+    return [
+      { n: '🟣 Камень Силы (3⚡)', d: 'Уничтожает вражескую пешку, коня или слона', c: 3, ok: st[0] == 1, fn: function(){ setTgt('th_power', 3); } },
+      { n: '🔵 Камень Пространства (3⚡)', d: 'Телепортирует твою фигуру на любую пустую клетку', c: 3, ok: st[1] == 1, fn: function(){ setTgt('th_space1', 3); } },
+      { n: '🔴 Камень Реальности (3⚡)', d: 'Превращает вражескую фигуру (не короля) в пешку', c: 3, ok: st[2] == 1, fn: function(){ setTgt('th_real', 3); } },
+      { n: '🟠 Камень Души (4⚡)', d: 'Воскрешает твою пешку на пустой клетке твоей половины', c: 4, ok: st[3] == 1, fn: function(){ setTgt('th_soul', 4); } },
+      { n: '🟢 Камень Времени (4⚡)', d: 'Откатывает доску на 1 ход назад', c: 4, ok: st[4] == 1, fn: useKira },
+      { n: '🟡 Камень Разума (4⚡)', d: 'Замораживает вражескую фигуру на 2 хода', c: 4, ok: st[5] == 1, fn: function(){ setTgt('knv', 4); } },
+      { n: '🫰 ЩЕЛЧОК ТАНОСА (Все 6💎)', d: all6 ? 'Стирает 50% случайных фигур врага!' : 'Нужно собрать все 6 камней за съедания!', c: 0, ok: all6, snap: true, fn: useSnap }
+    ];
+  }
+  if (id == 'gojo') return [
+    { n: '🔵 Синий: Притяжение (2⚡)', d: 'Уничтожает любую вражескую пешку', c: 2, ok: true, fn: function(){ setTgt('dis', 2); } },
+    { n: '♾️ Безграничность (2⚡)', d: 'Неуязвимый щит на твою фигуру на 3 хода!', c: 2, ok: true, fn: function(){ setTgt('inf3', 2); } },
+    { n: '🟣 Фиолетовый: Пустота (4⚡)', d: 'Стирает любую фигуру врага (кроме короля)', c: 4, ok: true, fn: function(){ setTgt('orb', 4); } },
+    { n: '🌌 Безграничная Пустота (6⚡)', d: 'РАСШИРЕНИЕ ТЕРРИТОРИИ: враг пропускает 3 хода!', c: 6, ok: true, fn: useGojo }
+  ];
+  if (id == 'stark') return [
+    { n: '⚡ Репульсор (2⚡)', d: 'Отталкивает врага на 1 клетку назад (или станит)', c: 2, ok: true, fn: function(){ setTgt('rep', 2); } },
+    { n: '🛡️ Нано-Броня (2⚡)', d: 'Даёт щит твоей фигуре на 2 хода', c: 2, ok: true, fn: function(){ setTgt('inf2', 2); } },
+    { n: '🔦 Уни-Луч (4⚡)', d: 'Уничтожает коня, слона или ладью врага', c: 4, ok: true, fn: function(){ setTgt('unibeam', 4); } },
+    { n: '🚀 Орбитальный Удар Вероники (5⚡)', d: 'Стирает любую фигуру врага (кроме короля)', c: 5, ok: true, fn: function(){ setTgt('orb', 5); } }
+  ];
+  if (id == 'dio') return [
+    { n: '🔪 Бросок Ножей (2⚡)', d: 'Замораживает врага на 2 хода', c: 2, ok: true, fn: function(){ setTgt('knv', 2); } },
+    { n: '🩸 Выпить Кровь (4⚡)', d: 'Съедает вражескую пешку и возвращает 1⚡ энергии', c: 4, ok: true, fn: function(){ setTgt('dio_drain', 3); } },
+    { n: '👊 MUDA MUDA! (4⚡)', d: 'Уничтожает любую фигуру врага (кроме короля)', c: 4, ok: true, fn: function(){ setTgt('orb', 4); } },
+    { n: '⏱️ ZA WARUDO! (5⚡)', d: 'Можно нажать во время хода врага: забирает его ход и даёт тебе 2 хода подряд', c: 5, ok: true, interrupt: true, fn: useDio }
+  ];
+  if (id == 'sukuna') return [
+    { n: '⚔️ Рассечение (2⚡)', d: 'Мгновенно уничтожает вражескую пешку', c: 2, ok: true, fn: function(){ setTgt('dis', 2); } },
+    { n: '🔪 Расщепление (4⚡)', d: 'Уничтожает любую фигуру врага (кроме короля)', c: 4, ok: true, fn: function(){ setTgt('orb', 4); } },
+    { n: '🔥 Огненная Стрела Фуга (4⚡)', d: 'Сжигает выбранную фигуру и замораживает соседей', c: 4, ok: true, fn: function(){ setTgt('fuga', 4); } },
+    { n: '⛩️ Гробница Зла (6⚡)', d: 'Уничтожает до 3 случайных фигур врага!', c: 6, ok: true, fn: useSukuna }
+  ];
+  if (id == 'kira') return [
+    { n: '💣 Первая Бомба (3⚡)', d: 'Взрывает любую фигуру врага (кроме короля)', c: 3, ok: true, fn: function(){ setTgt('orb', 3); } },
+    { n: '🚗 Sheer Heart Attack (3⚡)', d: 'Взрывает самую сильную фигуру врага (кроме короля)', c: 3, ok: true, fn: useSHA },
+    { n: '🫧 Воздушный Пузырь (2⚡)', d: 'Ставит невидимый щит на твою фигуру (2 хода)', c: 2, ok: true, fn: function(){ setTgt('inf2', 2); } },
+    { n: '⏪ Bites the Dust (4⚡)', d: 'Отматывает время и доску на 1 ход назад!', c: 4, ok: true, fn: useKira },
+    { n: '💣 Скрытая мина (2⚡)', d: 'Выбери пустую клетку. Мину видишь только ты; вражеская фигура погибнет, наступив на неё.', c: 2, ok: true, fn: function(){setTgt('mine',2);} }
+  ];
+  if (id == 'vergil') return [
+    { n: '🗡️ Призрачные Клинки (2⚡)', d: 'Замораживает врага на 2 хода', c: 2, ok: true, fn: function(){ setTgt('knv', 2); } },
+    { n: '⚡ Трикстер: Телепорт (3⚡)', d: 'Меняет местами две твои фигуры', c: 3, ok: true, fn: function(){ setTgt('swap1', 3); } },
+    { n: '🌀 Разрез Измерений (4⚡)', d: 'Уничтожает любую фигуру врага (кроме короля)', c: 4, ok: true, fn: function(){ setTgt('orb', 4); } },
+    { n: '⛈️ JUDGMENT CUT END (6⚡)', d: 'Разрезает пространство: уничтожает до 3 фигур врага!', c: 6, ok: true, fn: useVergil }
+  ];
+  if (id == 'naruto') return [
+    { n: '👥 Теневой Клон (2⚡)', d: 'Создаёт новую пешку на пустой клетке твоей половины', c: 2, ok: true, fn: function(){ setTgt('th_soul', 2); } },
+    { n: '🌀 Расенган (3⚡)', d: 'Отталкивает врага на 1 клетку или оглушает на 2 хода', c: 3, ok: true, fn: function(){ setTgt('rep', 3); } },
+    { n: '💨 Расенсюрикен (4⚡)', d: 'Уничтожает любую фигуру врага (кроме короля)', c: 4, ok: true, fn: function(){ setTgt('orb', 4); } },
+    { n: '🦊 Режим Бариона (5⚡)', d: 'Стирает 2 фигуры врага и даёт +1 ход!', c: 5, ok: true, fn: useNaruto }
+  ];
+  if (id == 'goku') return [
+    { n: '⚡ Мгновенное Перемещение (2⚡)', d: 'Телепортирует твою фигуру на пустую клетку', c: 2, ok: true, fn: function(){ setTgt('th_space1', 2); } },
+    { n: '☀️ Солнечная Вспышка (2⚡)', d: 'Ослепляет и замораживает врага на 2 хода', c: 2, ok: true, fn: function(){ setTgt('knv', 2); } },
+    { n: '🔵 Камехамеха (4⚡)', d: 'Уничтожает любую фигуру врага (кроме короля)', c: 4, ok: true, fn: function(){ setTgt('orb', 4); } },
+    { n: '⚪ Ультра Инстинкт (5⚡)', d: 'Щит на 2 хода для всех твоих ладей и ферзя!', c: 5, ok: true, fn: useGoku }
+  ];
+  if (id == 'hakari') return [
+    {n:'🎰 Удар по автомату (2⚡)',d:'Телепортирует выбранную фигуру на пустую клетку',c:2,ok:true,fn:function(){setTgt('th_space1',2);}},
+    {n:'🪙 Нечестная игра (3⚡)',d:'Оглушает выбранную вражескую фигуру на 2 хода',c:3,ok:true,fn:function(){setTgt('knv',3);}},
+    {n:'♾️ Неуёмная энергия (5⚡)',d:'Даёт щит своим коням и ладьям на 2 хода',c:5,ok:true,fn:useHakariEnergy},
+    {n:'🎰 ДЖЕКПОТ — 777 (15⚡)',d:hakariJackpotReady?'Джекпот открыт! Даёт 4 полноценных хода после активации.':'Сначала выбей джекпот прокрутами в панели Хакари.',c:15,ok:hakariJackpotReady,fn:useHakariJackpot}
+  ];
+  if (id == 'naoya') return [
+    {n:'⏱️ Проекция 24 FPS (3⚡)',d:'Фиксирует выбранную фигуру противника на 3 хода',c:3,ok:true,fn:function(){setTgt('knv3',3);}},
+    {n:'💨 Рывок кадров (2⚡)',d:'Перемещает свою фигуру на любую пустую клетку',c:2,ok:true,fn:function(){setTgt('th_space1',2);}},
+    {n:'🌀 Нарушение темпа (4⚡)',d:'Оглушает до трёх фигур противника на 1 ход',c:4,ok:true,fn:useNaoyaFrameTrap},
+    {n:'⚡ Максимальная скорость (6⚡)',d:'Получает дополнительный ход и краткий щит армии',c:6,ok:true,fn:useNaoyaOverdrive}
+  ];
+  if (id == 'yuta') return [
+    {n:'🗡️ Катана Юты (5⚡)',d:'Уничтожает вражескую пешку, коня или слона',c:5,ok:true,fn:function(){setTgt('th_power',2);}},
+    {n:'🤝 Рика: защита (4⚡)',d:'Защищает выбранную свою фигуру на 3 хода',c:4,ok:true,fn:function(){setTgt('inf3',4);}},
+    {n:'📜 Копирование (5⚡)',d:'Оглушает выбранную фигуру врага и даёт +2 энергии',c:5,ok:true,fn:function(){setTgt('yuta_copy',5);}},
+    {n:'💗 TRUE LOVE BEAM (20⚡)',d:'Очищает выбранную горизонталь: сохраняет свои фигуры и ферзей',c:20,ok:true,fn:function(){setTgt('yuta_beam',20);}}
+  ];
+  if (id == 'doom') return [
+    {n:'🟢 Мистический импульс (4⚡)',d:'Уничтожает любую вражескую фигуру, кроме короля',c:4,ok:true,fn:function(){setTgt('orb',4);}},
+    {n:'🛡️ Броня Дума (5⚡)',d:'Защищает выбранную свою фигуру на 3 хода',c:5,ok:true,fn:function(){setTgt('inf3',5);}},
+    {n:'⏳ Захват времени (6⚡)',d:'Во время хода врага забирает его ход и даёт тебе 2 хода подряд',c:6,ok:true,interrupt:true,fn:useDoomTime},
+    {n:'👑 Бог-Император (10⚡)',d:'Уничтожает до 4 случайных фигур врага, кроме короля и защищённых',c:10,ok:true,fn:useDoomGod}
+  ];
+  if (id == 'aizen') return [
+    {n:'🪞 Кёка Суйгецу (3⚡)',d:'Оглушает выбранную фигуру на 3 хода',c:3,ok:true,fn:function(){setTgt('knv3',3);}},
+    {n:'🌀 Иллюзия (4⚡)',d:'Меняет местами две выбранные свои фигуры',c:4,ok:true,fn:function(){setTgt('swap1',4);}},
+    {n:'💠 Давление reiatsu (5⚡)',d:'Оглушает все вражеские пешки на 1 ход',c:5,ok:true,fn:useAizenPressure},
+    {n:'🌌 Хогёку (7⚡)',d:'Щит на все свои фигуры на 2 хода',c:7,ok:true,fn:useAizenEvolution}
+  ];
+  if (id == 'madara') return [
+    {n:'🔥 Катон: Великое пламя (3⚡)',d:'Сжигает выбранную фигуру и оглушает соседей',c:3,ok:true,fn:function(){setTgt('fuga',3);}},
+    {n:'🌀 Сусаноо (4⚡)',d:'Защищает выбранную фигуру на 3 хода',c:4,ok:true,fn:function(){setTgt('inf3',4);}},
+    {n:'☄️ Метеор (6⚡)',d:'Уничтожает до двух случайных фигур врага',c:6,ok:true,fn:useMadaraMeteor},
+    {n:'👁️ Бесконечное Цукуёми (8⚡)',d:'Враг пропускает 2 хода',c:8,ok:true,fn:useMadaraMoon}
+  ];
+  if (id == 'saitama') return [
+    {n:'👊 Обычный удар (4⚡)',d:'Сносит выбранную вражескую фигуру, кроме короля',c:4,ok:true,fn:function(){setTgt('orb',4);}},
+    {n:'💢 Серьёзный удар (8⚡)',d:'Уничтожает до двух случайных незащищённых фигур врага',c:8,ok:true,fn:useSaitamaSerious},
+    {n:'🌪️ Ударная волна (5⚡)',d:'Оглушает до трёх случайных вражеских фигур',c:5,ok:true,fn:useSaitamaWave},
+    {n:'🛡️ Небрежная защита (3⚡)',d:'Защищает выбранную свою фигуру на 3 хода',c:3,ok:true,fn:function(){setTgt('inf3',3);}}
+  ];
+  if (id == 'luffy') return [
+    {n:'👊 Gum-Gum Pistol (3⚡)',d:'Убирает вражескую пешку',c:3,ok:true,fn:function(){setTgt('dis',3);}},
+    {n:'🔥 Red Hawk (5⚡)',d:'Сжигает выбранную фигуру и оглушает соседей',c:5,ok:true,fn:function(){setTgt('fuga',5);}},
+    {n:'⚙️ Gear Second (4⚡)',d:'Даёт выбранной своей фигуре щит на 3 хода',c:4,ok:true,fn:function(){setTgt('inf3',4);}},
+    {n:'☀️ Gear Fifth (7⚡)',d:'Даёт дополнительный ход после следующего обычного хода',c:7,ok:true,fn:useLuffyGear5}
+  ];
+  if (id == 'lelouch') return [
+    {n:'👁️ Geass: Приказ (4⚡)',d:'Оглушает выбранную фигуру врага на 3 хода',c:4,ok:true,fn:function(){setTgt('knv3',4);}},
+    {n:'♟️ Шахматная жертва (5⚡)',d:'Оглушает все вражеские пешки на 1 ход',c:5,ok:true,fn:useAizenPressure},
+    {n:'🌀 План Zero (4⚡)',d:'Меняет местами две выбранные свои фигуры',c:4,ok:true,fn:function(){setTgt('swap1',4);}},
+    {n:'🏴‍☠️ Чёрные рыцари (7⚡)',d:'Оглушает до трёх случайных фигур врага',c:7,ok:true,fn:useSaitamaWave}
+  ];
+  if (id == 'alucard') return [
+    {n:'🦇 Теневые фамильяры (4⚡)',d:'Уничтожает до двух вражеских пешек',c:4,ok:true,fn:useAlucardBats},
+    {n:'🩸 Регенерация (5⚡)',d:'Защищает все свои фигуры на 2 хода',c:5,ok:true,fn:useAlucardRegen},
+    {n:'🌑 Гипноз (5⚡)',d:'Оглушает выбранную фигуру врага на 3 хода',c:5,ok:true,fn:function(){setTgt('knv3',5);}},
+    {n:'⛓️ Release Level 0 (9⚡)',d:'Убирает до трёх случайных незащищённых фигур врага',c:9,ok:true,fn:useAlucardRelease}
+  ];
+  if (id == 'makima') return [
+    {n:'🔫 Bang (4⚡)',d:'Уничтожает выбранную вражескую фигуру, кроме короля',c:4,ok:true,fn:function(){setTgt('orb',4);}},
+    {n:'🕸️ Контроль (4⚡)',d:'Подчиняет выбранную фигуру врага на 3 хода',c:4,ok:true,fn:function(){setTgt('knv3',4);}},
+    {n:'📜 Контракт защиты (6⚡)',d:'Накладывает защиту на все свои фигуры на 2 хода',c:6,ok:true,fn:useMakimaContract},
+    {n:'🧠 Перераспределение (5⚡)',d:'Меняет местами две выбранные свои фигуры',c:5,ok:true,fn:function(){setTgt('swap1',5);}}
+  ];
+  if (id == 'escanor') return [
+    {n:'☀️ Жестокое солнце (5⚡)',d:'Сжигает выбранную фигуру врага, кроме короля',c:5,ok:true,fn:function(){setTgt('orb',5);}},
+    {n:'🛡️ Солнечная броня (3⚡)',d:'Защищает выбранную свою фигуру на 3 хода',c:3,ok:true,fn:function(){setTgt('inf3',3);}},
+    {n:'🌞 Полдень (7⚡)',d:'Уничтожает до двух случайных фигур врага',c:7,ok:true,fn:useEscanorNoon},
+    {n:'👑 THE ONE (9⚡)',d:'После активации даёт ещё 2 полноценных хода',c:9,ok:true,fn:useEscanorTheOne}
+  ];
+  if (id == 'asta') return [
+    {n:'⚔️ Чёрный разделитель (6⚡)',d:'Уничтожает цель и оглушает соседние вражеские фигуры',c:6,ok:true,fn:function(){setTgt('fuga',6);}},
+    {n:'🚫 Зона антимагии (5⚡)',d:'Снимает щиты и оглушение со всех фигур противника',c:5,ok:true,fn:useAstaAntiMagic},
+    {n:'🛡️ Демонический клинок (4⚡)',d:'Защищает выбранную свою фигуру на 3 хода',c:4,ok:true,fn:function(){setTgt('inf3',4);}},
+    {n:'😈 Дьявольский союз (8⚡)',d:'Противник пропускает следующий ход',c:8,ok:true,fn:useAstaUnion}
+  ];
+  if (id == 'yoriichi') return [
+    {n:'🔥 Танец бога огня (6⚡)',d:'Сжигает цель и оглушает соседние фигуры',c:6,ok:true,fn:function(){setTgt('fuga',6);}},
+    {n:'👁️ Прозрачный мир (3⚡)',d:'Защищает выбранную свою фигуру на 3 хода',c:3,ok:true,fn:function(){setTgt('inf3',3);}},
+    {n:'🌅 Тринадцатая форма (7⚡)',d:'Поражает до двух вражеских фигур в выбранной вертикали',c:7,ok:true,fn:function(){setTgt('yori_column',7);}},
+    {n:'⚡ Мгновенный шаг (4⚡)',d:'Телепортирует свою фигуру на любую свободную клетку',c:4,ok:true,fn:function(){setTgt('th_space1',4);}}
+  ];
+  if (id == 'mob') return [
+    {n:'🌀 Телекинез (4⚡)',d:'Меняет местами две выбранные свои фигуры',c:4,ok:true,fn:function(){setTgt('swap1',4);}},
+    {n:'🛡️ Психический барьер (3⚡)',d:'Защищает выбранную свою фигуру на 3 хода',c:3,ok:true,fn:function(){setTgt('inf3',3);}},
+    {n:'💥 Психический разлом (5⚡)',d:'Уничтожает выбранную фигуру врага, кроме короля',c:5,ok:true,fn:function(){setTgt('orb',5);}},
+    {n:'🌋 100% (9⚡)',d:'Психический взрыв уничтожает до трёх случайных фигур врага',c:9,ok:true,fn:useMob100}
+  ];
+  if (id == 'megumi') return [
+    {n:'🐺 Божественные псы (2⚡)',d:'Призыв теневых псов: поражает вражескую пешку',c:2,ok:true,fn:function(){setTgt('dis',2);}},
+    {n:'🦅 Нуэ (3⚡)',d:'Теневой шикигами атакует выбранную фигуру и соседей',c:3,ok:true,fn:function(){setTgt('fuga',3);}},
+    {n:'🌑 Сад теней (6⚡)',d:'Теневая территория сковывает противника на 2 хода',c:6,ok:true,fn:useMegumiGarden},
+    {n:'⚙️ Махорага (20⚡)',d:'Призыв Махораги: мощная защитная формация на всю армию',c:20,ok:true,fn:useMegumiMahoraga}
+  ];
+  if (id == 'mahito') return [
+    {n:'🫳 Искажение души (3⚡)',d:'Меняет форму выбранной вражеской фигуры: превращает её в пешку',c:3,ok:true,fn:function(){setTgt('th_real',3);}},
+    {n:'🧬 Самовоплощение совершенства (4⚡)',d:'Защищает выбранную фигуру изменением её тела',c:4,ok:true,fn:function(){setTgt('inf3',4);}},
+    {n:'🌀 Двойник (4⚡)',d:'Создаёт хаос: меняет местами две свои фигуры',c:4,ok:true,fn:function(){setTgt('swap1',4);}},
+    {n:'⛩️ Расширение территории: Самовоплощение совершенства (8⚡)',d:'Поражает несколько фигур противника и сковывает их',c:8,ok:true,fn:useMahitoDomain}
+  ];
+  if (id == 'rimuru') return [
+    {n:'💧 Поглощение (3⚡)',d:'Поглощает вражескую пешку',c:3,ok:true,fn:function(){setTgt('dis',3);}},
+    {n:'🛡️ Великий мудрец (3⚡)',d:'Защищает выбранную союзную фигуру',c:3,ok:true,fn:function(){setTgt('inf3',3);}},
+    {n:'🌪️ Ураганный клинок (5⚡)',d:'Атакует выбранную фигуру и соседние клетки',c:5,ok:true,fn:function(){setTgt('fuga',5);}},
+    {n:'👑 Демон-лорд (8⚡)',d:'Даёт щит всей армии на 2 хода',c:8,ok:true,fn:useAizenEvolution}
+  ];
+  if (id == 'kratos') return [
+    {n:'🪓 Топор Левиафан (3⚡)',d:'Поражает вражескую лёгкую фигуру',c:3,ok:true,fn:function(){setTgt('th_power',3);}},
+    {n:'⛓️ Клинки Хаоса (4⚡)',d:'Сжигают выбранную фигуру и соседей',c:4,ok:true,fn:function(){setTgt('fuga',4);}},
+    {n:'🛡️ Спартанская ярость (5⚡)',d:'Защищает армию на 2 хода',c:5,ok:true,fn:useAizenEvolution},
+    {n:'⚔️ Бог войны (8⚡)',d:'Уничтожает до двух случайных незащищённых фигур врага',c:8,ok:true,fn:useMadaraMeteor}
+  ];
+  if (id == 'chiklentosik') return [
+    {n:'🔀 Переворот мультивселенной (3⚡)',d:'Все белые и чёрные фигуры меняются сторонами; управление цветами переворачивается, но Чиклентосик остаётся у прежнего владельца. Можно применить даже во время хода врага.',c:3,ok:true,anytime:true,fn:useChikSideFlip},
+    {n:'🕳️ Чёрная дыра 2×2 (2⚡)',d:'Выбери верхний левый угол области 2×2. Поглощает все фигуры внутри, кроме королей.',c:2,ok:true,fn:function(){setTgt('blackhole',2);}},
+    {n:'🌀 Перекраска врага (1⚡)',d:'Выбери вражескую фигуру: на один твой ход она станет твоей и сможет двигаться под твоим контролем.',c:1,ok:true,fn:function(){setTgt('convert_piece',1);}},
+    {n:'🪐 Отмена физики (2⚡)',d:'Получаешь дополнительный ход и защита всей армии на один ход.',c:2,ok:true,fn:useChikPhysics},
+    {n:'🧨 Мультивселенский чих (2⚡)',d:'Удаляет до трёх выбранных вражеских фигур? Нет — случайно срывает до трёх незащищённых фигур.',c:2,ok:true,fn:useChikSneeze},
+    {n:'♟️ Сбой форм (2⚡)',d:'Все не-королевские фигуры врага превращаются в пешки на один его ход, затем возвращают исходный тип.',c:2,ok:true,fn:useChikMassPawn},
+    {n:'♟️ Дублирование объекта (2⚡)',d:'Выбери свою фигуру и клетку высадки: создаёт временную копию на 3 хода без расхода обычного хода.',c:2,ok:true,fn:function(){setTgt('clone_piece',2);}},
+    {n:'♾️ Чиклентосик.exe (3⚡)',d:'Даёт два дополнительных полноценных хода подряд.',c:3,ok:true,fn:useChikExe}
+  ];
+  if (id == 'heimdall') return [
+    {n:'👁️ Предсказание Хеймдаля (5⚡)',d:'Выбери вражескую фигуру и одну из её легальных клеток. Следующий ход врага обязан быть именно таким.',c:5,ok:true,fn:function(){setTgt('heimdall_piece',5);}},
+    {n:'🪞 Отражение судьбы (4⚡)',d:'Тайно подготовь отражение. Следующая вражеская способность будет отменена и потратит его энергию.',c:4,ok:true,fn:useReflect},
+    {n:'⏪ Откат одной фигуры (3⚡)',d:'Возвращает только фигуру, сделавшую последний обычный ход, на её прежнюю клетку.',c:3,ok:!!lastMove,fn:function(){setTgt('rewind_piece',3);}},
+    {n:'✧ Эхо-воина (4⚡)',d:'Выбери свою фигуру, затем пустую клетку. Клон существует 3 твоих хода. Активация не тратит ход.',c:4,ok:true,fn:function(){setTgt('clone_piece',4);}}
+  ];
+  return [
+    { n: '✋ Удушение Силой (2⚡)', d: 'Замораживает врага на 2 хода', c: 2, ok: true, fn: function(){ setTgt('knv', 2); } },
+    { n: '🗡️ Бросок Светового Меча (3⚡)', d: 'Уничтожает вражескую пешку, коня или слона', c: 3, ok: true, fn: function(){ setTgt('th_power', 3); } },
+    { n: '⚡ Толчок Силы (3⚡)', d: 'Отталкивает всех вражеских пешек на 1 клетку назад', c: 3, ok: true, fn: useVaderPush },
+    { n: '🌑 Гнев Тёмной Стороны (5⚡)', d: 'Уничтожает любую фигуру врага (кроме короля)', c: 5, ok: true, fn: function(){ setTgt('orb', 5); } }
+  ];
+}
+
+function useMegumiGarden(){
+  if(mana<6)return; mana-=6; skipCol=enCol(); skipCount=2;
+  endTurn('🌑 Мегуми раскрыл Сад теней! Противник пропускает 2 хода!','САД ТЕНЕЙ!','fx-sukuna','🌑');
+}
+function useMegumiDivineDogs(){
+  if(mana<3)return; prevBoard=board; mana-=3;
+  var candidates=[];
+  for(var i=0;i<64;i++)if(colOf(board.charAt(i))===enCol()&&board.charAt(i).toLowerCase()!=='k'&&!shd[i])candidates.push(i);
+  var val={q:9,r:5,b:3,n:3,p:1};
+  candidates.sort(function(a,b){return (val[board.charAt(b).toLowerCase()]||0)-(val[board.charAt(a).toLowerCase()]||0);});
+  var n=Math.min(2,candidates.length);
+  for(var j=0;j<n;j++)web[candidates[j]]=2;
+  endTurn('🐺 Божественные псы выследили '+n+' вражеские фигуры: их следующий манёвр сорван.','ТЕНЕВАЯ ПОГОНЯ!','fx-sukuna','🐺');
+}
+function useMegumiNue(){if(mana<4)return;setTgt('megumi_nue',4);}
+function useMahoragaAdaptation(col){
+  var mh=mahoragaState[col];
+  if(!mh||!mh.active||mh.adapt>0||mh.lock>0||gameOver||tgt||rwPending||mana<5)return;
+  // Скрытый перехват в стиле ZA WARUDO: враг не получает баннер, анимацию или запись в журнал.
+  mana-=5;mh.adapt=2;turn=col;extraTurns=1;sel=-1;tgt='';tgtCost=0;
+  send({play:true,board:board,prevBoard:prevBoard,turn:turn,extraTurns:extraTurns,web:web,shd:shd,skipCount:skipCount,skipCol:skipCol,stonesW:stonesW,stonesB:stonesB,cloneTimers:cloneTimers,forcedMove:forcedMove,lastMove:lastMove,pieceReverts:pieceReverts,sideSwap:sideSwap,abilityCast:false,gameOver:gameOver,winner:winner,log:'',ban:'',fx:'',emj:''});
+  pendingAbilityCast=false;draw();ui();
+}
+function useMegumiMahoraga(){
+  var mh=mahoragaState[myCol];
+  if(mana<20||mh.active)return;
+  prevBoard=board;mana-=20;
+  mh.active=true;mh.adapt=0;mh.lock=0;mh.lives=2;mh.age=0;
+  if(enC&&enC.id==='sukuna')pendingPossession={color:enCol(),until:Date.now()+5000};
+  endTurn('⚙️ Махорага пробудился! Король сохранил статус короля, получил скрытую адаптацию на 2 хода противника и будет усиливаться каждые 3 пережитых хода.','МАХОРАГА ПРОБУДИЛСЯ!','fx-gojo','⚙️');
+}
+
+function useSukunaPossession(){
+ if(!pendingPossession.color||pendingPossession.color!==turn||!myC||myC.id!=='sukuna'||mana<10||gameOver||Date.now()>pendingPossession.until)return;
+ mana-=10;pendingPossession={color:'',until:0};
+ var swapped='';
+ for(var i=0;i<64;i++){var p=board.charAt(i);swapped+=p==='.'?'.':(p===p.toUpperCase()?p.toLowerCase():p.toUpperCase());}
+ board=swapped;
+ prevBoard=prevBoard.split('').map(function(p){return p==='.'?'.':(p===p.toUpperCase()?p.toLowerCase():p.toUpperCase());}).join('');
+ var tmp=mahoragaState.w;mahoragaState.w=mahoragaState.b;mahoragaState.b=tmp;
+ tmp=nueTraps.w;nueTraps.w=nueTraps.b;nueTraps.b=tmp;
+ tmp=deathMarks.w;deathMarks.w=deathMarks.b;deathMarks.b=tmp;
+ tmp=spatialTraps.w;spatialTraps.w=spatialTraps.b;spatialTraps.b=tmp;
+ for(var k in cloneTimers)cloneTimers[k].col=cloneTimers[k].col==='w'?'b':'w';
+ for(var k in pieceReverts){pieceReverts[k].col=pieceReverts[k].col==='w'?'b':'w';var old=pieceReverts[k].piece;pieceReverts[k].piece=old==='.'?'.':(old===old.toUpperCase()?old.toLowerCase():old.toUpperCase());}
+ if(forcedMove)forcedMove.forColor=forcedMove.forColor==='w'?'b':'w';
+ if(lastMove){lastMove.piece=lastMove.piece===lastMove.piece.toUpperCase()?lastMove.piece.toLowerCase():lastMove.piece.toUpperCase();if(lastMove.captured&&lastMove.captured!=='.')lastMove.captured=lastMove.captured===lastMove.captured.toUpperCase()?lastMove.captured.toLowerCase():lastMove.captured.toUpperCase();}
+ sukunaMegumiFusion=true;
+ var msg='👹 СУКУНА ЗАХВАТИЛ ТЕЛО МЕГУМИ! Армии поменялись цветами, но управление осталось у прежних игроков. Махорага и теневые ловушки перешли вместе с армиями.';
+ logMsg(msg);showBan('ПЕРЕСЕЛЕНИЕ СУКУНЫ!');fx('fx-sukuna',2400,'👹');
+ send({play:true,board:board,prevBoard:prevBoard,turn:turn,web:web,shd:shd,skipCount:skipCount,skipCol:skipCol,stonesW:stonesW,stonesB:stonesB,cloneTimers:cloneTimers,forcedMove:forcedMove,lastMove:lastMove,pieceReverts:pieceReverts,sideSwap:sideSwap,abilityCast:true,log:msg});
+ pendingAbilityCast=false;draw();ui();
+}
+function useMahitoDomain(){
+  if(mana<8)return; mana-=8; skipCol=enCol(); skipCount=1;
+  for(var i=0;i<64;i++) if(colOf(board.charAt(i))==enCol() && board.charAt(i).toLowerCase()!='k') web[i]=1;
+  endTurn('⛩️ Махито раскрыл Самовоплощение совершенства! Вражеская армия скована.','САМОВОПЛОЩЕНИЕ СОВЕРШЕНСТВА!','fx-sukuna','⛩️');
+}
+function publishAbilityState(message){send({play:true,board:board,prevBoard:prevBoard,turn:turn,extraTurns:extraTurns,web:web,shd:shd,skipCount:skipCount,skipCol:skipCol,stonesW:stonesW,stonesB:stonesB,cloneTimers:cloneTimers,forcedMove:forcedMove,lastMove:lastMove,pieceReverts:pieceReverts,sideSwap:sideSwap,abilityCast:true,log:message||''});draw();ui();pendingAbilityCast=false;}
+function useReflect(){if(mana<4||turn!==myCol||gameOver)return;mana-=4;fetch('/api/reflect',{method:'POST',headers:{'Content-Type':'application/json','X-Player-Token':playerToken},body:JSON.stringify({id:roomId})}).then(function(r){if(!r.ok)throw new Error('reflect');reflectArmed=true;endTurn('🪞 Хеймдаль тайно подготовил отражение следующей вражеской способности.','ОТРАЖЕНИЕ ГОТОВО!','fx-gojo','🪞');}).catch(function(){mana+=4;logMsg('Не удалось подготовить отражение.');});}
+function useChikMassPawn(){if(mana<2||turn!==myCol||gameOver)return;prevBoard=board;mana-=2;var n=0;for(var i=0;i<64;i++){var p=board.charAt(i);if(colOf(p)==enCol()&&p.toLowerCase()!=='k'){pieceReverts[i]={piece:p,col:enCol(),remaining:1};setAt(i,p===p.toUpperCase()?'P':'p');n++;}}endTurn('♟️ Чиклентосик сломал формы: '+n+' вражеских фигур стали пешками на один ход!','СБОЙ ФОРМ!','fx-thanos','♟️');}
+function useChikSideFlip(){if(mana<3||gameOver||tgt)return;prevBoard=board;mana-=3;extraTurns=0;extra=false;var out='';for(var i=0;i<64;i++){var ch=board.charAt(i);out+=ch==='.'?'.':(ch===ch.toUpperCase()?ch.toLowerCase():ch.toUpperCase());}board=out;turn=turn==='w'?'b':'w';myCol=myCol==='w'?'b':'w';sideSwap=!sideSwap;lastSideSwap=sideSwap;var st=stonesW;stonesW=stonesB;stonesB=st;var mhSwap=mahoragaState.w;mahoragaState.w=mahoragaState.b;mahoragaState.b=mhSwap;var ntSwap=nueTraps.w;nueTraps.w=nueTraps.b;nueTraps.b=ntSwap;var dmSwap=deathMarks.w;deathMarks.w=deathMarks.b;deathMarks.b=dmSwap;var spSwap=spatialTraps.w;spatialTraps.w=spatialTraps.b;spatialTraps.b=spSwap;if(pendingPossession.color)pendingPossession.color=pendingPossession.color==='w'?'b':'w';if(skipCol)skipCol=skipCol==='w'?'b':'w';prevBoard=prevBoard.split('').map(function(ch){return ch==='.'?'.':(ch===ch.toUpperCase()?ch.toLowerCase():ch.toUpperCase());}).join('');for(var k in cloneTimers)cloneTimers[k].col=cloneTimers[k].col==='w'?'b':'w';for(var k in pieceReverts){pieceReverts[k].col=pieceReverts[k].col==='w'?'b':'w';var op=pieceReverts[k].piece;pieceReverts[k].piece=op==='.'?'.':(op===op.toUpperCase()?op.toLowerCase():op.toUpperCase());}if(lastMove){lastMove.piece=lastMove.piece===lastMove.piece.toUpperCase()?lastMove.piece.toLowerCase():lastMove.piece.toUpperCase();if(lastMove.captured&&lastMove.captured!=='.')lastMove.captured=lastMove.captured===lastMove.captured.toUpperCase()?lastMove.captured.toLowerCase():lastMove.captured.toUpperCase();}if(forcedMove)forcedMove.forColor=forcedMove.forColor==='w'?'b':'w';logMsg('🔀 Чиклентосик перевернул стороны: теперь вы управляете противоположным цветом!');publishAbilityState('🔀 Чиклентосик перевернул стороны мультивселенной!');}
+function useChikShuffle(){
+  if(mana<2)return; prevBoard=board; mana-=2;
+  var ids=[]; for(var i=0;i<64;i++) if(colOf(board.charAt(i))==enCol() && board.charAt(i).toLowerCase()!='k') ids.push(i);
+  var pieces=ids.map(function(i){return board.charAt(i);});
+  for(var j=pieces.length-1;j>0;j--){var k=Math.floor(Math.random()*(j+1)),t=pieces[j];pieces[j]=pieces[k];pieces[k]=t;}
+  for(var j=0;j<ids.length;j++) setAt(ids[j],pieces[j]);
+  endTurn('🌀 Чиклентосик нарушил физику: фигуры врага перемешаны!','ПАРАДОКСАЛЬНЫЙ ПИНОК!','fx-thanos','🌀');
+}
+function useChikPhysics(){
+  if(mana<3)return; mana-=3; extraTurns+=1;
+  for(var i=0;i<64;i++) if(colOf(board.charAt(i))==myCol) shd[i]=2;
+  endTurn('🪐 Чиклентосик отменил физику: армия защищена, получен дополнительный ход!','ОТМЕНА ФИЗИКИ!','fx-gojo','🪐');
+}
+function useChikSneeze(){
+  if(mana<4)return; prevBoard=board; mana-=4;
+  var e=[]; for(var i=0;i<64;i++) if(colOf(board.charAt(i))==enCol() && board.charAt(i).toLowerCase()!='k' && !shd[i]) e.push(i);
+  e.sort(function(){return Math.random()-.5;}); var n=Math.min(3,e.length);
+  for(var j=0;j<n;j++) setAt(e[j],'.');
+  endTurn('🧨 Мультивселенский чих Чиклентосика! Удалено фигур: '+n,'МУЛЬТИВСЕЛЕНСКИЙ ЧИХ!','fx-thanos','🧨');
+}
+function useChikExe(){
+  if(mana<5)return; mana-=5; extraTurns+=2;
+  endTurn('♾️ Чиклентосик.exe: два дополнительных хода!','ЧИКЛЕНТОСИК.EXE!','fx-thanos','♾️');
+}
+function rollCharacter(){
+  if(Math.random()<0.01) return 'chiklentosik';
+  var pool=CHARS.filter(function(id){return id!='chiklentosik';});
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+function rollCharacterPair(){
+  var a,b,guard=0,pair;
+  do{
+    a=rollCharacter();b=rollCharacter();guard++;
+    pair=(a==='megumi'&&b==='sukuna')||(a==='sukuna'&&b==='megumi');
+  }while((a===b||(pair&&Math.random()>=0.10))&&guard<200);
+  return [a,b];
+}
+
+function charInfo(id) {
+  var meta = {
+    thanos: { name: '🟣 Танос (Marvel)', ang: 342 },
+    stark:  { name: '🔴 Тони Старк (Marvel)', ang: 306 },
+    gojo:   { name: '🤞 Годжо Сатору (JJK)', ang: 270 },
+    dio:    { name: '⏱️ ДИО Брандо (JoJo)', ang: 234 },
+    sukuna: { name: '👹 Рёмен Сукуна (JJK)', ang: 198 },
+    kira:   { name: '💣 Кира Йошикаге (JoJo)', ang: 162 },
+    vergil: { name: '⚔️ Вергилий (DMC)', ang: 126 },
+    naruto: { name: '🦊 Наруто Узумаки', ang: 90 },
+    goku:   { name: '🔥 Сон Гоку (DBZ)', ang: 54 },
+    vader:  { name: '🌑 Дарт Вейдер (SW)', ang: 18 },
+    hakari: { name: '🎰 Кинджи Хакари (JJK)', ang: 0 },
+    naoya: { name: '⏱️ Наоя Дзэнин (JJK)', ang: 22 },
+    yuta: { name: '💗 Юта Оккоцу (JJK)', ang: 44 },
+    doom: { name: '🟢 Доктор Дум (Marvel)', ang: 66 },
+    aizen: { name: '🪞 Соске Айзен (Bleach)', ang: 88 },
+    madara: { name: '🔥 Мадара Учиха (Naruto)', ang: 110 },
+    saitama: { name: '👊 Сайтама (One Punch Man)', ang: 132 },
+    luffy: { name: '☀️ Манки Д. Луффи (One Piece)', ang: 154 },
+    lelouch: { name: '♟️ Лелуш Ламперуж (Code Geass)', ang: 176 },
+    alucard: { name: '🦇 Алукард (Hellsing)', ang: 198 },
+    makima: { name: '🕸️ Макима (Chainsaw Man)', ang: 212 },
+    escanor: { name: '☀️ Эсканор (Seven Deadly Sins)', ang: 238 },
+    asta: { name: '⚔️ Аста (Black Clover)', ang: 258 },
+    yoriichi: { name: '🔥 Ёриичи Цугикуни (Demon Slayer)', ang: 286 },
+    mob: { name: '🌀 Шигэо Кагэяма / Моб (Mob Psycho 100)', ang: 318 },
+    megumi: { name: '🐺 Мегуми Фушигуро (JJK)', ang: 12 },
+    mahito: { name: '🧬 Махито (JJK)', ang: 36 },
+    rimuru: { name: '💧 Римуру Темпест', ang: 60 },
+    kratos: { name: '🪓 Кратос (God of War)', ang: 84 },
+    chiklentosik: { name: '🌀 ЧИКЛЕНТОСИК [СЕКРЕТНЫЙ]', ang: 108 },
+    heimdall: { name: '👁️ Хеймдаль (God of War)', ang: 144 },
+    invincible: { name: '🦸 Инвинсибл (Image Comics)', ang: 156 },
+    omniman: { name: '🔴 Омни-Мэн (Image Comics)', ang: 168 },
+    conquest: { name: '⚔️ Конквест (Image Comics)', ang: 180 },
+    thragg: { name: '👑 Трагг (Image Comics)', ang: 192 },
+    battlebeast: { name: '🩸 Боевой Зверь (Image Comics)', ang: 204 },
+    angstrom: { name: '🌀 Ангстром Леви (Image Comics)', ang: 216 },
+    atom_eve: { name: '💗 Атомная Ева (Image Comics)', ang: 228 }
+  };
+  var m = meta[id] || meta.thanos;
+  var kit=REWORK_KITS[id]; return { id: id, name: m.name, ang: m.ang, group:kit?kit.g:'', passive:kit?kit.p:'' };
+}
+
+function send(obj) {
+  if (solo || !roomId || !playerToken) return;
+  obj.mahoragaState=mahoragaState;
+  obj.nueTraps=nueTraps;
+  obj.deathMarks=deathMarks;
+  obj.spatialTraps=spatialTraps;
+  obj.pendingPossession=pendingPossession;
+  obj.sukunaMegumiFusion=sukunaMegumiFusion;
+  fetch('/api/state?room=' + encodeURIComponent(roomId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Player-Token': playerToken },
+    body: JSON.stringify(obj)
+  }).catch(function(){});
+}
+
+function setRole(c) {
+  extraTurns = 0; extra = false; myCol = c; solo = false; spun = false; started = false; gameOver = false;
+  if (c == 'w') {
+    document.getElementById('st').innerText = '👑 Вы БЕЛЫЕ! Ждём друга...';
+    logMsg('Вы выбрали Белых. Ожидание друга...');
+  } else {
+    var sh = rollCharacterPair();
+    send({
+      play: true, wId: sh[0], bId: sh[1], board: START, prevBoard: START, turn: 'w',
+      web: {}, shd: {}, skipCount: 0, skipCol: '', stonesW: [1,0,0,0,0,0], stonesB: [1,0,0,0,0,0],
+      gameOver: false, winner: '', log: '🔥 Друг подключился! Крутим колесо!', ban: '', fx: '', emj: ''
+    });
+  }
+  draw(); ui();
+}
+
+function startSolo() {
+  extraTurns = 0; extra = false; solo = true; myCol = 'w'; spun = true; mana = 4; board = START; prevBoard = START; turn = 'w';
+  web = {}; shd = {}; skipCount = 0; skipCol = ''; cloneTimers={};forcedMove=null;lastMove=null;pieceReverts={};sideSwap=false;lastSideSwap=false;gameOver = false; winner = ''; mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}}; nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;
+  stonesW = [1,0,0,0,0,0]; stonesB = [1,0,0,0,0,0];
+  var sh = rollCharacterPair();
+  document.getElementById('log').innerHTML = '';
+  document.getElementById('win-modal').style.display = 'none';
+  logMsg('🧪 Запущен ТЕСТ СОЛО');
+  spin(sh[0], sh[1]);
+}
+
+function resetAll() {
+  hakariRolls=0; hakariJackpotReady=false; extraTurns=0; extra=false;
+  spun = false; started = false; solo = false; myCol = ''; mana = 3; board = START; prevBoard = START; turn = 'w';
+  web = {}; shd = {}; skipCount = 0; skipCol = ''; tgt = ''; sel = -1; gameOver = false; winner = '';
+  stonesW = [1,0,0,0,0,0]; stonesB = [1,0,0,0,0,0];
+  mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}}; nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;
+  document.getElementById('log').innerHTML = '';
+  document.getElementById('win-modal').style.display = 'none';
+  send({
+    play: false, board: START, prevBoard: START, turn: 'w', extraTurns: 0, wId: '', bId: '',
+    web: {}, shd: {}, skipCount: 0, skipCol: '', stonesW: [1,0,0,0,0,0], stonesB: [1,0,0,0,0,0],
+    gameOver: false, winner: '', log: '🔄 Игра сброшена', ban: '', fx: '', emj: ''
+  });
+  draw(); ui();
+}
+
+setInterval(function(){
+  if (solo || !roomId || !playerToken) return;
+  fetch('/api/state?room=' + encodeURIComponent(roomId), {
+    headers: { 'X-Player-Token': playerToken }
+  }).then(function(r){
+    if (r.status === 404 || r.status === 403) {
+      alert('Комната больше недоступна. Возвращаемся в список комнат.');
+      clearLocalRoom(); return null;
+    }
+    if (!r.ok) throw new Error('state');
+    return r.json();
+  }).then(function(s){
+    if (!s || s.ver === ver) return;
+    ver = s.ver;
+    if(typeof s.sideSwap==='boolean' && s.sideSwap!==lastSideSwap){ myCol = myCol ? (myCol==='w'?'b':'w') : myCol; lastSideSwap=s.sideSwap; sideSwap=s.sideSwap; }
+    if (s.play && s.wId && s.bId && (!spun || (s.rematchId||0)!==lastRematchId) && myCol) {
+      var incomingRematchId=s.rematchId||0;
+      if(incomingRematchId!==lastRematchId){mana=3;hakariRolls=0;hakariJackpotReady=false;extraTurns=0;extra=false;tgt='';tgtCost=0;sel=-1;tempIdx=-1;pendingAbilityCast=false;cloneTimers={};forcedMove=null;lastMove=null;pieceReverts={};myMines=[];reflectArmed=false;mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}};nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;}
+      spun = true; lastRematchId=incomingRematchId; spin(s.wId, s.bId);
+    }
+    if (!s.play && started) {
+      started = false; spun = false; myC = null; enC = null;
+      document.getElementById('win-modal').style.display = 'none';
+    }
+    board = s.board || START; prevBoard = s.prevBoard || board; turn = s.turn || 'w';
+    cloneTimers=s.cloneTimers||{}; forcedMove=s.forcedMove||null; lastMove=s.lastMove||null; pieceReverts=s.pieceReverts||{}; myMines=s.myMines||[]; reflectArmed=!!s.myReflect; rematchVotes=s.rematchVotes||rematchVotes; if(s.mahoragaState)mahoragaState=s.mahoragaState; if(s.nueTraps)nueTraps=s.nueTraps; if(s.deathMarks)deathMarks=s.deathMarks; if(s.spatialTraps)spatialTraps=s.spatialTraps; if(s.pendingPossession)pendingPossession=s.pendingPossession; if(typeof s.sukunaMegumiFusion==='boolean')sukunaMegumiFusion=s.sukunaMegumiFusion;
+    var rv=document.getElementById('rematch-status'); if(rv) rv.textContent='Голосование: '+((rematchVotes.w?1:0)+(rematchVotes.b?1:0))+'/2';
+    extraTurns = Number(s.extraTurns || 0); web = s.web || {}; shd = s.shd || {};
+    skipCount = s.skipCount || 0; skipCol = s.skipCol || '';
+    if (s.stonesW) stonesW = s.stonesW;
+    if (s.stonesB) stonesB = s.stonesB;
+    gameOver = !!s.gameOver; winner = s.winner || '';
+    if (gameOver) showWin(winner); else document.getElementById('win-modal').style.display='none';
+    if (s.log && s.log !== lastLog) { lastLog = s.log; logMsg(s.log); }
+    if (s.ban) showBan(s.ban);
+    if (s.fx || s.emj) fx(s.fx || '', 2200, s.emj || '');
+    document.getElementById('room-status').textContent = roomName + ' · ' + (s.playerCount || 1) + '/2 игроков';
+    draw(); ui();
+  }).catch(function(){});
+}, 600);
+
+function refreshRooms() {
+  if (roomListBusy || roomId) return;
+  roomListBusy = true;
+  fetch('/api/rooms').then(function(r){ return r.json(); }).then(function(data){
+    var root=document.getElementById('room-list'), rooms=data.rooms || [];
+    document.getElementById('rooms-count').textContent=rooms.length+' комнат';
+    if (!rooms.length) { root.innerHTML='<div class="empty-rooms">Пока нет комнат. Создай первую партию!</div>'; return; }
+    root.innerHTML='';
+    rooms.forEach(function(room){
+      var item=document.createElement('div'); item.className='room-item';
+      var info=document.createElement('div'), title=document.createElement('strong'), meta=document.createElement('div');
+      title.textContent=room.name; meta.className='room-meta';
+      meta.textContent='Игроков: '+room.players+'/2 · '+(room.players===2?'Комната заполнена':'Ожидает игрока');
+      info.appendChild(title); info.appendChild(meta);
+      var btn=document.createElement('button'); btn.className='join-room'+(room.players>=2?' full':'');
+      btn.textContent=room.players>=2?'2/2 · Полная':'Присоединиться'; btn.disabled=room.players>=2;
+      btn.onclick=function(){joinRoom(room.id);};
+      item.appendChild(info); item.appendChild(btn); root.appendChild(item);
+    });
+  }).catch(function(){document.getElementById('rooms-count').textContent='Нет связи с сервером';})
+    .finally(function(){roomListBusy=false;});
+}
+
+function enterRoom(data) {
+  roomId=data.id; playerToken=data.token; roomRole=data.role; roomName=data.name || 'Комната';
+  mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}}; nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;
+  sessionStorage.setItem('mv_room_id',roomId); sessionStorage.setItem('mv_player_token',playerToken);
+  sessionStorage.setItem('mv_room_role',roomRole); sessionStorage.setItem('mv_room_name',roomName);
+  myCol=roomRole; solo=false; spun=false; started=false; ver=-1; lastRematchId=-1; sideSwap=false;lastSideSwap=false;myMines=[];cloneTimers={};forcedMove=null;lastMove=null;pieceReverts={};
+  document.body.classList.add('in-room');
+  document.getElementById('room-status').textContent=roomName+' · ожидание второго игрока';
+  document.getElementById('log').innerHTML=''; draw(); ui();
+}
+
+function createRoom() {
+  var name=prompt('Название комнаты:','Комната '+(Math.floor(Math.random()*900)+100));
+  if(name===null)return; name=name.trim().slice(0,32)||'Комната';
+  fetch('/api/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})
+    .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'create');return d;});})
+    .then(function(data){enterRoom(data);})
+    .catch(function(e){alert('Не удалось создать комнату: '+e.message);});
+}
+
+function joinRoom(id) {
+  fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})})
+    .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'join');return d;});})
+    .then(function(data){enterRoom(data);setRole('b');})
+    .catch(function(e){alert('Не удалось присоединиться: '+e.message);refreshRooms();});
+}
+
+function clearLocalRoom() {
+  roomId='';playerToken='';roomRole='';roomName='';
+  ['mv_room_id','mv_player_token','mv_room_role','mv_room_name'].forEach(function(k){sessionStorage.removeItem(k);});
+  document.body.classList.remove('in-room');
+  myCol='';started=false;spun=false;solo=false;myC=null;enC=null;ver=-1;
+  gameOver=false;winner='';board=START;prevBoard=START;turn='w';draw();ui();refreshRooms();
+}
+
+function leaveRoom() {
+  if(!roomId||!playerToken){clearLocalRoom();return;}
+  var id=roomId,token=playerToken;
+  fetch('/api/leave',{method:'POST',headers:{'Content-Type':'application/json','X-Player-Token':token},
+    body:JSON.stringify({id:id,token:token})}).catch(function(){}).finally(clearLocalRoom);
+}
+
+function restartRoomGame() {
+  if(!roomId||!playerToken||!myCol)return;
+  var btn=document.getElementById('rematch-btn'); if(btn) btn.disabled=true;
+  fetch('/api/rematch',{method:'POST',headers:{'Content-Type':'application/json','X-Player-Token':playerToken},body:JSON.stringify({id:roomId})})
+    .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'rematch');return d;});})
+    .then(function(d){
+      rematchVotes=d.votes||rematchVotes;
+      var count=(rematchVotes.w?1:0)+(rematchVotes.b?1:0);
+      var status=document.getElementById('rematch-status'); if(status) status.textContent=count===2?'Оба игрока согласны! Новая партия запускается…':'Голосование: '+count+'/2 — ждём второго игрока';
+      if(btn){btn.textContent=count===2?'Запускаем…':'✓ Вы проголосовали';btn.disabled=true;}
+    }).catch(function(e){if(btn)btn.disabled=false;logMsg('Не удалось проголосовать за реванш: '+e.message);});
+}
+
+function restoreRoomSession() {
+  var id=sessionStorage.getItem('mv_room_id'),token=sessionStorage.getItem('mv_player_token');
+  var role=sessionStorage.getItem('mv_room_role');
+  if(!id||!token||!role){refreshRooms();return;}
+  fetch('/api/state?room='+encodeURIComponent(id),{headers:{'X-Player-Token':token}})
+    .then(function(r){if(!r.ok)throw new Error('expired');return r.json();})
+    .then(function(data){
+      enterRoom({id:id,token:token,role:role,name:data.roomName||sessionStorage.getItem('mv_room_name')||'Комната'});
+      ver=-1;
+    }).catch(function(){clearLocalRoom();});
+}
+
+
+function spin(wId, bId) {
+  myC = charInfo(myCol == 'w' ? wId : bId);
+  enC = charInfo(myCol == 'w' ? bId : wId);
+  document.getElementById('wheel-modal').style.display = 'flex';
+  document.getElementById('w-res').innerText = '🎰 КРУТИМ КОЛЕСО СУДЬБЫ...';
+  document.getElementById('wheel').style.transition = 'none';
+  document.getElementById('wheel').style.transform = 'rotate(0deg)';
+  setTimeout(function(){
+    document.getElementById('wheel').style.transition = 'transform 4s cubic-bezier(0.15, 0.7, 0.1, 1)';
+    document.getElementById('wheel').style.transform = 'rotate(' + (1800 + myC.ang) + 'deg)';
+  }, 50);
+  setTimeout(function(){
+    document.getElementById('w-res').innerText = 'Твой герой: ' + myC.name + ' | Враг: ' + enC.name;
+  }, 4050);
+  setTimeout(function(){
+    document.getElementById('wheel-modal').style.display = 'none';
+    started = true;
+    logMsg('🎭 Ваш герой: ' + myC.name);
+    draw(); ui();
+  }, 5200);
+}
+
+function showWin(winCol) {
+  var modal = document.getElementById('win-modal');
+  modal.style.display = 'flex';
+  var rb=document.getElementById('rematch-btn'); if(rb){rb.disabled=!!(rematchVotes[roomRole]);rb.textContent=rematchVotes[roomRole]?'✓ Вы проголосовали':'🔄 Играть снова';}
+  var rs=document.getElementById('rematch-status'); if(rs)rs.textContent='Голосование: '+((rematchVotes.w?1:0)+(rematchVotes.b?1:0))+'/2';
+  var title = document.getElementById('win-title');
+  var sub = document.getElementById('win-sub');
+  if (solo) {
+    title.innerText = (winCol == 'w' ? '👑 ПОБЕДА БЕЛЫХ!' : '⚔️ ПОБЕДА ЧЁРНЫХ!');
+    sub.innerText = 'Вражеский король уничтожен!';
+  } else if (winCol == myCol) {
+    title.innerText = '🏆 ВЫ ПОБЕДИЛИ!';
+    title.style.color = '#4ade80';
+    sub.innerText = 'Вы уничтожили короля противника!';
+  } else {
+    title.innerText = '💀 ВЫ ПРОИГРАЛИ!';
+    title.style.color = '#f87171';
+    sub.innerText = 'Ваш король пал в бою!';
+  }
+}
+
+function checkKings() {
+  var hasW = board.indexOf('K') >= 0;
+  var hasB = board.indexOf('k') >= 0;
+  if (!hasB) { gameOver = true; winner = 'w'; showWin('w'); return true; }
+  if (!hasW) { gameOver = true; winner = 'b'; showWin('b'); return true; }
+  return false;
+}
+
+function endTurn(msg, banTxt, fxCls, emj) {
+  checkKings();
+  var actingCol=turn;
+  var nextT = turn == 'w' ? 'b' : 'w';
+  if (!gameOver) {
+    if (extraTurns > 0) {
+      extraTurns--;
+      nextT = turn;
+    } else if (extra) {
+      extra = false;
+      nextT = turn;
+    } else {
+      for (var ck in cloneTimers) if(cloneTimers[ck].col==turn && --cloneTimers[ck].remaining<=0){setAt(Number(ck),'.');delete cloneTimers[ck];}
+      for (var pk in pieceReverts) if(pieceReverts[pk].col==turn && --pieceReverts[pk].remaining<=0){if(board.charAt(pk)!=='.')setAt(Number(pk),pieceReverts[pk].piece);delete pieceReverts[pk];}
+      for (var k in web) if (colOf(board.charAt(k)) == turn && --web[k] <= 0) delete web[k];
+      for (var k in shd) if (colOf(board.charAt(k)) == turn && --shd[k] <= 0) delete shd[k];
+      if (skipCol == nextT && skipCount > 0) {
+        skipCount--;
+        msg += ' (Враг пропускает ход! Осталось пропусков: ' + skipCount + ')';
+        if (skipCount <= 0) skipCol = '';
+        nextT = turn;
+      }
+    }
+  }
+  if(!gameOver){
+    ['w','b'].forEach(function(col){
+      if(actingCol!==col){
+        for(var trapPos in nueTraps[col]){nueTraps[col][trapPos]--;if(nueTraps[col][trapPos]<=0)delete nueTraps[col][trapPos];}
+      }
+    });
+    ['w','b'].forEach(function(col){
+      var mh=mahoragaState[col];
+      if(mh && mh.active && actingCol!==col){
+        mh.age=Math.min(6,(mh.age||0)+1);
+        if(mh.adapt>0){mh.adapt--;if(mh.adapt===0)mh.lock=5;}
+        else if(mh.lock>0)mh.lock--;
+        
+      }
+    });
+  }
+  turn = nextT;
+  if (solo && !gameOver) {
+    myCol = turn;
+    var tmp = myC; myC = enC; enC = tmp;
+  }
+  mana = Math.min(20, mana + 1);
+  if (msg) logMsg(msg);
+  if (banTxt) showBan(banTxt);
+  if (fxCls || emj) fx(fxCls || '', 2200, emj || '');
+  send({
+    play: true, board: board, prevBoard: prevBoard, turn: turn, extraTurns: extraTurns,
+    web: web, shd: shd, skipCount: skipCount, skipCol: skipCol,
+    stonesW: stonesW, stonesB: stonesB, cloneTimers:cloneTimers, forcedMove:forcedMove, lastMove:lastMove, pieceReverts:pieceReverts, sideSwap:sideSwap, abilityCast:pendingAbilityCast, gameOver: gameOver, winner: winner,
+    log: msg || '', ban: banTxt || '', fx: fxCls || '', emj: emj || ''
+  });
+  pendingAbilityCast=false;
+  draw(); ui();
+}
+
+// Целевые способности
+var tempIdx = -1;
+function setTgt(mode, cost) {
+  if (mana < cost) return;
+  tgt = mode; tgtCost = cost; sel = -1; tempIdx = -1;
+  draw(); ui();
+}
+function cancelTgt() { if(rwPending){rwPending=null;pendingAbilityCast=false;logMsg('Выбор способности отменён. Энергия не потрачена.');} tgt = ''; tgtCost = 0; tempIdx = -1; pendingAbilityCast=false; draw(); ui(); }
+
+function isValidTarget(i) {
+  var p = board.charAt(i), c = colOf(p), t = p.toLowerCase();
+  if(tgt=='yuta_beam') return true;
+  if(tgt=='mine'||tgt=='megumi_nue'||tgt=='spatial_trap_1') return p=='.';
+  if(tgt=='spatial_trap_2') return p=='.'&&i!==tempIdx;
+  if(tgt=='deathmark_piece'||tgt=='chainmark_piece') return c==enCol()&&t!=='k'&&!shd[i];
+  if(tgt=='blackhole') return i%8<7 && Math.floor(i/8)<7;
+  if(tgt=='heimdall_piece') return c==enCol() && t!='k' && !web[i];
+  if(tgt=='heimdall_dest') return tempIdx>=0 && rawMoves(board,tempIdx,false).indexOf(i)>=0;
+  if(tgt=='clone_piece') return c==myCol;
+  if(tgt=='clone_dest') return p=='.';
+  if(tgt=='rewind_piece') return !!lastMove && i===lastMove.to && board.charAt(i)===lastMove.piece;
+  if(tgt=='convert_piece') return c==enCol() && t!='k';
+  if(tgt=='yori_column') return c==enCol() && t!='k' && !shd[i];
+  if (tgt == 'th_space2' || tgt == 'th_soul') {
+    if (tgt == 'th_soul') return p == '.' && (myCol == 'w' ? i >= 32 : i < 32);
+    return p == '.';
+  }
+  if (!p || p == '.') return false;
+  if (tgt == 'th_space1' || tgt == 'inf2' || tgt == 'inf3' || tgt == 'swap1') return c == myCol;
+  if (tgt == 'swap2') return c == myCol && i != tempIdx;
+  if (tgt == 'th_power') return c == enCol() && !shd[i] && (t == 'p' || t == 'n' || t == 'b');
+  if (tgt == 'dis' || tgt == 'dio_drain') return c == enCol() && !shd[i] && t == 'p';
+  if (tgt == 'unibeam') return c == enCol() && !shd[i] && (t == 'n' || t == 'b' || t == 'r');
+  return c == enCol() && !shd[i] && t != 'k';
+}
+
+function applyTarget(i) {
+  var p = board.charAt(i), m = tgt;
+  if (m == 'spatial_trap_1') { tempIdx=i; tgt='spatial_trap_2'; draw(); ui(); return; }
+  if (m == 'th_space1') { tempIdx = i; tgt = 'th_space2'; draw(); ui(); return; }
+  if (m == 'heimdall_piece') { tempIdx=i; tgt='heimdall_dest'; draw(); ui(); return; }
+  if (m == 'clone_piece') { tempIdx=i; tgt='clone_dest'; draw(); ui(); return; }
+  if (m == 'swap1') { tempIdx = i; tgt = 'swap2'; draw(); ui(); return; }
+
+  var chosenCost=tgtCost; prevBoard = board; mana -= chosenCost; tgt = ''; tgtCost = 0;
+
+  if(m=='mine'){
+    var minePos=i, mineCost=chosenCost;
+    fetch('/api/mine',{method:'POST',headers:{'Content-Type':'application/json','X-Player-Token':playerToken},body:JSON.stringify({id:roomId,pos:minePos})})
+      .then(function(r){if(!r.ok)throw new Error('mine');myMines.push(minePos);endTurn('💣 Кира тайно заминировал клетку. Противник не видит ловушку.','BOMB PLANTED!','fx-kira','💣');})
+      .catch(function(){mana=Math.min(20,mana+mineCost);logMsg('Не удалось установить мину: энергия возвращена.');ui();});
+  } else if(m=='spatial_trap_2'){
+    spatialTraps[myCol]={trap:tempIdx,dest:i};
+    endTurn('🌀 Пространственная ловушка установлена. Её расположение скрыто от противника; первая вошедшая туда фигура переместится в выбранную клетку.','ПРОСТРАНСТВЕННАЯ ЛОВУШКА!','fx-vergil','🌀');
+  } else if(m=='deathmark_piece'||m=='chainmark_piece'){
+    deathMarks[myCol]={pos:i,chain:m==='chainmark_piece'};
+    endTurn(m==='chainmark_piece'?'⛓️ Цепная метка установлена: при попытке движения цель погибнет вместе с соседними вражескими фигурами.':'☠️ Смертельная метка установлена: выбранная фигура погибнет при следующей попытке движения.','МЕТКА УСТАНОВЛЕНА!','fx-sukuna','☠️');
+  } else if(m=='megumi_nue'){
+    nueTraps[myCol][i]=2;
+    endTurn('🦅 Нуэ оставил скрытую грозовую ловушку. Противник не видит её расположение.','НУЭ: ЛОВУШКА ГОТОВА!','fx-sukuna','🦅');
+  } else if(m=='heimdall_dest'){
+    forcedMove={from:tempIdx,to:i,forColor:enCol()};
+    endTurn('👁️ Хеймдаль увидел следующий ход: противник обязан сыграть выбранной фигурой на указанную клетку.','ПРЕДСКАЗАНИЕ ХЕЙМДАЛЯ!','fx-gojo','👁️');
+  } else if(m=='clone_dest'){
+    var clonePiece=board.charAt(tempIdx); setAt(i,clonePiece); cloneTimers[i]={col:myCol,remaining:3};
+    tgt='';tgtCost=0;tempIdx=-1;pendingAbilityCast=false;
+    logMsg('✧ Создан временный клон. Он исчезнет после трёх твоих ходов.');
+    send({play:true,board:board,prevBoard:prevBoard,turn:turn,extraTurns:extraTurns,web:web,shd:shd,skipCount:skipCount,skipCol:skipCol,stonesW:stonesW,stonesB:stonesB,cloneTimers:cloneTimers,forcedMove:forcedMove,lastMove:lastMove,pieceReverts:pieceReverts,sideSwap:sideSwap,abilityCast:true,log:'✧ Создан временный клон (3 хода).'});
+    draw();ui();
+  } else if(m=='rewind_piece'){
+    var lm=lastMove; setAt(lm.from,lm.piece); setAt(lm.to,lm.captured||'.'); delete cloneTimers[lm.to]; lastMove=null;
+    endTurn('⏪ Хеймдаль вернул последнюю перемещённую фигуру на её предыдущую позицию.','ЧАСТИЧНЫЙ ОТКАТ!','fx-zawarudo','⏪');
+  } else if(m=='convert_piece'){
+    var oldPiece=board.charAt(i),converted=oldPiece===oldPiece.toUpperCase()?oldPiece.toLowerCase():oldPiece.toUpperCase();
+    setAt(i,converted); pieceReverts[i]={piece:oldPiece,col:myCol,remaining:2};
+    endTurn('🌀 Чиклентосик перекрасил вражескую фигуру. Она подчиняется тебе один ход.','СМЕНА ПОЛЯРНОСТИ!','fx-thanos','🌀');
+  } else if(m=='blackhole'){
+    var rr=Math.floor(i/8),cc=i%8,removed=0;
+    for(var dy=0;dy<2;dy++)for(var dx=0;dx<2;dx++){var bi=(rr+dy)*8+cc+dx,bp=board.charAt(bi);if(bp!=='.'&&bp.toLowerCase()!=='k'){setAt(bi,'.');delete cloneTimers[bi];removed++;}}
+    endTurn('🕳️ Чёрная дыра 2×2 поглотила '+removed+' фигур. Короли неуязвимы к сингулярности.','ЧЁРНАЯ ДЫРА!','fx-thanos','🕳️');
+  } else if(m=='yori_column'){
+    var column=i%8,removed=0;
+    for(var rr=0;rr<8;rr++){var ix=rr*8+column,pc=board.charAt(ix);if(colOf(pc)==enCol()&&pc.toLowerCase()!='k'&&!shd[ix]&&removed<2){setAt(ix,'.');removed++;}}
+    endTurn('🌅 Тринадцатая форма Ёриичи поразила фигур в вертикали: '+removed,'SUN BREATHING!','fx-zawarudo','🔥');
+  } else if(m=='yuta_beam'){
+    var row=Math.floor(i/8),removed=0;
+    for(var q=0;q<8;q++){var ix=row*8+q,pc=board.charAt(ix);if(pc!='.'&&colOf(pc)!=myCol&&pc.toLowerCase()!='q'){setAt(ix,'.');removed++;}}
+    endTurn('💗 TRUE LOVE BEAM! На линии уничтожено фигур: '+removed,'ТРУ ЛАВ БИМ!','fx-gojo','💗');
+  } else if(m=='yuta_copy'){
+    web[i]=2;mana=Math.min(20,mana+2);endTurn('📜 Юта скопировал технику и восстановил 2⚡!','КОПИРОВАНИЕ!','fx-gojo','📜');
+  } else if(m=='knv3'){
+    web[i]=3;endTurn('⏱️ Проекция 24 FPS зафиксировала цель!','24 FPS!','fx-zawarudo','⏱️');
+  } else if (m == 'th_space2') {
+    setAt(i, board.charAt(tempIdx)); setAt(tempIdx, '.');
+    endTurn('🔵 Камень Пространства телепортировал фигуру!', '🔵 ТЕЛЕПОРТ!', 'fx-thanos', '🌀');
+  } else if (m == 'swap2') {
+    var p1 = board.charAt(tempIdx); setAt(tempIdx, p); setAt(i, p1);
+    endTurn('⚡ Вергилий мгновенно поменял фигуры местами!', '⚡ ТРИКСТЕР!', 'fx-vergil', '⚔️');
+  } else if (m == 'th_real') {
+    setAt(i, enCol() == 'w' ? 'P' : 'p');
+    endTurn('🔴 Камень Реальности превратил фигуру в пешку!', '🔴 ИСКАЖЕНИЕ РЕАЛЬНОСТИ!', 'fx-thanos', '♦️');
+  } else if (m == 'th_soul') {
+    setAt(i, myCol == 'w' ? 'P' : 'p');
+    endTurn('🟠 Призвана новая пешка на поле боя!', '🟠 ПРИЗЫВ!', '', '✨');
+  } else if (m == 'th_power') {
+    setAt(i, '.');
+    endTurn('🟣 Мощный удар уничтожил фигуру!', '🟣 СОКРУШЕНИЕ!', '', '💥');
+  } else if (m == 'rep') {
+    var r = Math.floor(i / 8), c = i % 8, nr = r + (myCol == 'w' ? -1 : 1);
+    if (nr >= 0 && nr <= 7 && board.charAt(nr * 8 + c) == '.') { setAt(nr * 8 + c, p); setAt(i, '.'); }
+    else web[i] = 2;
+    endTurn('⚡ Репульсор отбросил врага назад!', '⚡ ОТБРАСЫВАНИЕ!', '', '💨');
+  } else if (m == 'inf2') {
+    shd[i] = 2; endTurn('🛡️ Фигура защищена щитом на 2 хода!', '🛡️ ЩИТ АКТИВЕН!', '', '🛡️');
+  } else if (m == 'inf3') {
+    shd[i] = 3;
+    if(myC && myC.id==='gojo'){
+      tgt='';tgtCost=0;tempIdx=-1;
+      logMsg('♾️ Бесконечность наложена на выбранную фигуру на 3 полных хода. Активация не расходует ход.');
+      publishAbilityState('♾️ Годжо наложил Бесконечность на выбранную фигуру на 3 полных хода.');
+    } else {
+      endTurn('♾️ Защита наложена на выбранную фигуру на 3 хода!', '♾️ ЗАЩИТА АКТИВНА!', 'fx-gojo', '🔵');
+    }
+  } else if (m == 'knv') {
+    web[i] = 2; endTurn('❄️ Фигура заморожена на 2 хода!', '❄️ ЗАМОРОЗКА!', '', '❄️');
+  } else if (m == 'dio_drain') {
+    setAt(i, '.'); mana = Math.min(20, mana + 1);
+    endTurn('🩸 ДИО поглотил пешку и восстановил +1⚡!', '🩸 WRYYYYY!', 'fx-zawarudo', '🩸');
+  } else if (m == 'fuga') {
+    setAt(i, '.');
+    var r = Math.floor(i / 8), c = i % 8;
+    for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) {
+      var ni = (r + dr) * 8 + (c + dc);
+      if (r+dr>=0 && r+dr<=7 && c+dc>=0 && c+dc<=7 && colOf(board.charAt(ni)) == enCol() && board.charAt(ni).toLowerCase() != 'k') web[ni] = 1;
+    }
+    endTurn('🔥 Огненная стрела Фуга сожгла цель и оглушила соседей!', '🔥 ФУГА: ОТКРЫТЬ!', 'fx-sukuna', '🔥');
+  } else {
+    setAt(i, '.');
+    endTurn('💥 Способность уничтожила цель!', '💥 УНИЧТОЖЕНИЕ!', '', '💥');
+  }
+}
+
+// Мгновенные способности и ультимейты
+function useSnap() {
+  if (countStones(myStones()) < 6) return;
+  prevBoard = board;
+  if (myCol == 'w') stonesW = [0,0,0,0,0,0]; else stonesB = [0,0,0,0,0,0];
+  var e = [];
+  for (var i = 0; i < 64; i++) if (colOf(board.charAt(i)) == enCol() && board.charAt(i).toLowerCase() != 'k' && !shd[i]) e.push(i);
+  e.sort(function(){ return Math.random() - 0.5; });
+  var cnt = Math.ceil(e.length / 2);
+  for (var j = 0; j < cnt; j++) setAt(e[j], '.');
+  endTurn('🫰 ЩЕЛЧОК ТАНОСА! Стёрто в пыль фигур: ' + cnt, '🫰 Я — НЕОТВРАТИМОСТЬ!', 'fx-thanos', '🫰');
+}
+
+function useHakariEnergy(){if(mana<5)return;prevBoard=board;mana-=5;for(var i=0;i<64;i++)if(colOf(board.charAt(i))==myCol&&['n','r'].indexOf(board.charAt(i).toLowerCase())>=0)shd[i]=2;endTurn('♾️ Хакари зарядил коней и ладьи неуёмной энергией!','НЕУЁМНАЯ ЭНЕРГИЯ!','fx-thanos','🎰');}
+function useHakariJackpot(){if(mana<15||!hakariJackpotReady||turn!=myCol||gameOver)return;prevBoard=board;mana-=15;hakariJackpotReady=false;extraTurns=5;endTurn('🎰 ДЖЕКПОТ ХАКАРИ! После активации тебе доступны 4 полноценных хода подряд.','777 — БЕСКОНЕЧНЫЙ ДЖЕКПОТ!','fx-thanos','🎰');}
+function buyHakariRolls(){if(!myC||myC.id!='hakari'||!started||turn!=myCol||mana<5||hakariRolls>0){logMsg('Пакет доступен Хакари в свой ход: 5⚡ за 5 прокрутов.');return;}mana-=5;hakariRolls=5;logMsg('🎟️ Куплен пакет из 5 прокрутов. Шанс джекпота — 10% за каждый.');ui();}
+function rollHakari(){if(hakariRolls<=0)return;hakariRolls--;if(Math.random()<0.10){hakariJackpotReady=true;hakariRolls=0;logMsg('🎰 ДЖЕКПОТ!!! Открыта способность за 15⚡!');}else logMsg('🎲 Не выпало. Осталось прокрутов: '+hakariRolls+'.');ui();}
+function useNaoyaFrameTrap(){if(mana<4)return;prevBoard=board;mana-=4;var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);e.sort(function(){return Math.random()-.5;});for(var j=0;j<Math.min(3,e.length);j++)web[e[j]]=1;endTurn('⏱️ Наоя зафиксировал до трёх фигур в проекции 24 FPS!','24 FPS — КАДРЫ ЗАМИРАЮТ!','fx-zawarudo','⏱️');}
+function useNaoyaOverdrive(){if(mana<6)return;prevBoard=board;mana-=6;for(var i=0;i<64;i++)if(colOf(board.charAt(i))==myCol)shd[i]=1;extra=true;endTurn('⚡ Наоя ускорился до предела и перехватил темп!','24 FPS: OVERDRIVE!','fx-zawarudo','⚡');}
+function useDoomTime(){useTimeSteal(6,'Доктор Дум','⏳ DOOM TIME TAKEOVER!','fx-thanos');}
+function useDoomGod(){if(mana<10)return;prevBoard=board;mana-=10;var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);e.sort(function(){return Math.random()-.5;});var n=Math.min(4,e.length);for(var j=0;j<n;j++)setAt(e[j],'.');endTurn('👑 Доктор Дум активировал протокол Бога-Императора! Потери: '+n,'DOOM — ПРАВИТЕЛЬ МУЛЬТИВСЕЛЕННОЙ!','fx-thanos','👑');}
+function useAizenPressure(){if(mana<5)return;mana-=5;for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()=='p')web[i]=1;endTurn('🪞 Айзен подавил пешки противника!','REIATSU!','fx-gojo','🪞');}
+function useAizenEvolution(){if(mana<7)return;mana-=7;for(var i=0;i<64;i++)if(colOf(board.charAt(i))==myCol)shd[i]=2;endTurn('💠 Хогёку окружил армию Айзена защитой!','ЭВОЛЮЦИЯ ХОГЁКУ!','fx-gojo','💠');}
+function useMadaraMeteor(){if(mana<6)return;prevBoard=board;mana-=6;var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);e.sort(function(){return Math.random()-.5;});var n=Math.min(2,e.length);for(var j=0;j<n;j++)setAt(e[j],'.');endTurn('☄️ Мадара обрушил метеориты! Потери: '+n,'ПАДЕНИЕ МЕТЕОРА!','fx-sukuna','☄️');}
+function useMadaraMoon(){if(mana<8)return;mana-=8;skipCol=enCol();skipCount=2;endTurn('👁️ Бесконечное Цукуёми остановило противника на 2 хода!','БЕСКОНЕЧНОЕ ЦУКУЁМИ!','fx-gojo','👁️');}
+function useSaitamaSerious(){if(mana<8)return;prevBoard=board;mana-=8;var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);e.sort(function(){return Math.random()-.5;});var n=Math.min(2,e.length);for(var j=0;j<n;j++)setAt(e[j],'.');endTurn('💢 Сайтама нанёс Серьёзный удар! Уничтожено: '+n,'СЕРЬЁЗНЫЙ УДАР!','fx-thanos','👊');}
+function useSaitamaWave(){if(mana<5)return;mana-=5;var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);e.sort(function(){return Math.random()-.5;});for(var j=0;j<Math.min(3,e.length);j++)web[e[j]]=2;endTurn('🌪️ Ударная волна остановила фигуры противника!','УДАРНАЯ ВОЛНА!','fx-gojo','🌪️');}
+function useLuffyGear5(){if(mana<7)return;mana-=7;extra=true;endTurn('☀️ Луффи пробудил Gear Fifth и получил ещё один ход!','GEAR FIFTH!','fx-gojo','☀️');}
+function useAlucardBats(){if(mana<4)return;prevBoard=board;mana-=4;var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()=='p'&&!shd[i])e.push(i);e.sort(function(){return Math.random()-.5;});var n=Math.min(2,e.length);for(var j=0;j<n;j++)setAt(e[j],'.');endTurn('🦇 Фамильяры Алукарда поглотили '+n+' пешек!','ТЕНЕВЫЕ ФАМИЛЬЯРЫ!','fx-sukuna','🦇');}
+function useAlucardRegen(){if(mana<5)return;mana-=5;for(var i=0;i<64;i++)if(colOf(board.charAt(i))==myCol)shd[i]=2;endTurn('🩸 Алукард восстановил силы и защитил свою армию!','РЕГЕНЕРАЦИЯ!','fx-zawarudo','🩸');}
+function useAlucardRelease(){if(mana<9)return;prevBoard=board;mana-=9;var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);e.sort(function(){return Math.random()-.5;});var n=Math.min(3,e.length);for(var j=0;j<n;j++)setAt(e[j],'.');endTurn('⛓️ Алукард снял печати! Потери противника: '+n,'RELEASE LEVEL 0!','fx-sukuna','🦇');}
+
+function useGojo() {
+  if (mana < 6) return;
+  mana -= 6; skipCol = enCol(); skipCount = 3;
+  endTurn('🌌 Годжо раскрыл Безграничную Пустоту! Враг пропускает 3 хода!', '🌌 БЕЗГРАНИЧНАЯ ПУСТОТА (3 ХОДА)!', 'fx-gojo', '🌌');
+}
+
+function useTimeSteal(cost, who, title, effect) {
+  if (mana < cost || turn == myCol || tgt || gameOver) return;
+  mana -= cost;
+  turn = myCol;
+  extraTurns = 1; // текущий перехваченный ход + ещё один полноценный ход после него
+  tgt = ''; tgtCost = 0; sel = -1;
+  var msg = who + ' остановил время: ход противника отменён, теперь у тебя два хода подряд!';
+  logMsg(msg); showBan(title); fx(effect, 2200, '⏱️');
+  send({play:true, board:board, prevBoard:prevBoard, turn:turn, extraTurns:extraTurns, web:web, shd:shd, skipCount:skipCount, skipCol:skipCol, stonesW:stonesW, stonesB:stonesB, cloneTimers:cloneTimers, forcedMove:forcedMove, lastMove:lastMove, pieceReverts:pieceReverts, sideSwap:sideSwap, abilityCast:true, gameOver:gameOver, winner:winner, log:msg, ban:title, fx:effect, emj:'⏱️'}); pendingAbilityCast=false;
+  draw(); ui();
+}
+function useDio() { useTimeSteal(5, 'ДИО', '⏱️ ZA WARUDO!', 'fx-zawarudo'); }
+
+
+function useSukuna() {
+  if (mana < 6) return;
+  prevBoard = board; mana -= 6;
+  var e = [];
+  for (var i = 0; i < 64; i++) if (colOf(board.charAt(i)) == enCol() && board.charAt(i).toLowerCase() != 'k' && !shd[i]) e.push(i);
+  e.sort(function(){ return Math.random() - 0.5; });
+  var cnt = Math.min(3, e.length);
+  for (var j = 0; j < cnt; j++) setAt(e[j], '.');
+  endTurn('⛩️ Гробница Зла Сукуны изрезала ' + cnt + ' фигуры врага!', '⛩️ ГРОБНИЦА ЗЛА!', 'fx-sukuna', '⚔️');
+}
+
+function useVergil() {
+  if (mana < 6) return;
+  prevBoard = board; mana -= 6;
+  var e = [];
+  for (var i = 0; i < 64; i++) if (colOf(board.charAt(i)) == enCol() && board.charAt(i).toLowerCase() != 'k' && !shd[i]) e.push(i);
+  e.sort(function(){ return Math.random() - 0.5; });
+  var cnt = Math.min(3, e.length);
+  for (var j = 0; j < cnt; j++) setAt(e[j], '.');
+  endTurn('⛈️ JUDGMENT CUT END! Уничтожено фигур: ' + cnt, '⛈️ I AM THE STORM!', 'fx-vergil', '🗡️');
+}
+
+function useNaruto() {
+  if (mana < 5) return;
+  prevBoard = board; mana -= 5; extra = true;
+  var e = [];
+  for (var i = 0; i < 64; i++) if (colOf(board.charAt(i)) == enCol() && board.charAt(i).toLowerCase() != 'k' && !shd[i]) e.push(i);
+  e.sort(function(){ return Math.random() - 0.5; });
+  var cnt = Math.min(2, e.length);
+  for (var j = 0; j < cnt; j++) setAt(e[j], '.');
+  endTurn('🦊 Режим Бариона! Уничтожено ' + cnt + ' фигуры + доп. ход!', '🦊 РЕЖИМ БАРИОНА!', 'fx-naruto', '🦊');
+}
+
+function useGoku() {
+  if (mana < 5) return;
+  mana -= 5;
+  for (var i = 0; i < 64; i++) {
+    var p = board.charAt(i);
+    if (colOf(p) == myCol && (p.toLowerCase() == 'r' || p.toLowerCase() == 'q')) shd[i] = 2;
+  }
+  endTurn('⚪ Ультра Инстинкт! Все ваши ладьи и ферзь получили щит!', '⚪ УЛЬТРА ИНСТИНКТ!', 'fx-goku', '✨');
+}
+
+function useVaderPush() {
+  if (mana < 3) return;
+  prevBoard = board; mana -= 3;
+  var dir = myCol == 'w' ? -1 : 1;
+  var start = dir == -1 ? 8 : 55, end = dir == -1 ? 64 : -1, step = dir == -1 ? 1 : -1;
+  for (var i = start; i != end; i += step) {
+    var p = board.charAt(i);
+    if (colOf(p) == enCol() && p.toLowerCase() == 'p' && !shd[i]) {
+      var ni = i + dir * 8;
+      if (ni >= 0 && ni < 64 && board.charAt(ni) == '.') { setAt(ni, p); setAt(i, '.'); }
+    }
+  }
+  endTurn('⚡ Дарт Вейдер отбросил пешки волной Силы!', '⚡ МОЩЬ ТЁМНОЙ СТОРОНЫ!', 'fx-vader', '🌑');
+}
+
+function useSHA() {
+  if (mana < 3) return;
+  prevBoard = board; mana -= 3;
+  var val = { q: 9, r: 5, b: 3, n: 3, p: 1 };
+  var best = -1, bestV = 0;
+  for (var i = 0; i < 64; i++) {
+    var p = board.charAt(i);
+    if (colOf(p) == enCol() && !shd[i] && val[p.toLowerCase()] > bestV) { bestV = val[p.toLowerCase()]; best = i; }
+  }
+  if (best >= 0) setAt(best, '.');
+  endTurn('🚗 Sheer Heart Attack взорвал сильнейшую фигуру врага!', '💥 LOOK OVER HERE!', 'fx-kira', '💣');
+}
+
+function useKira() {
+  if (mana < 4) return;
+  mana -= 4; board = prevBoard;
+  endTurn('⏪ BITES THE DUST! Время отмотано на 1 ход назад!', '⏪ BITES THE DUST!', 'fx-kira', '⏪');
+}
+
+function clickSq(i) {
+  if (!started || gameOver || turn != myCol) return;
+  if (rwPending) { rwCompleteTarget(i); return; }
+  if (tgt) { if (isValidTarget(i)) applyTarget(i); return; }
+  if(forcedMove && forcedMove.forColor===myCol && (board.charAt(forcedMove.from)==='.' || rawMoves(board,forcedMove.from,false).indexOf(forcedMove.to)<0)){forcedMove=null;logMsg('👁️ Предсказание сорвалось: указанный ход больше невозможен.');}
+  if(forcedMove && forcedMove.forColor===myCol){
+    if(sel<0){if(i!==forcedMove.from){logMsg('👁️ Предсказание Хеймдаля: нужно выбрать указанную фигуру.');return;}}
+    else if(sel===forcedMove.from && i!==forcedMove.to){logMsg('👁️ Предсказание Хеймдаля: фигура обязана пойти на предсказанную клетку.');return;}
+  }
+  var mvs = sel >= 0 ? rawMoves(board, sel, false) : [];
+  if (sel >= 0 && mvs.indexOf(i) >= 0) {
+    if(forcedMove && forcedMove.forColor===myCol && (sel!==forcedMove.from || i!==forcedMove.to)){logMsg('👁️ Предсказанный ход обязателен.');return;}
+    prevBoard = board;
+    var p = board.charAt(sel), targetP = board.charAt(i), r = Math.floor(i / 8);
+    var targetCol=colOf(targetP), mhTarget=targetCol?mahoragaState[targetCol]:null;
+    var markOwner=myCol==='w'?'b':'w', pendingDeath=deathMarks[markOwner];
+    if(pendingDeath&&pendingDeath.pos===sel){
+      var killedPiece=board.charAt(sel);setAt(sel,'.');delete deathMarks[markOwner];
+      var chainCount=0;
+      if(pendingDeath.chain){
+        var mr=Math.floor(sel/8),mc=sel%8;
+        for(var dr=-1;dr<=1;dr++)for(var dc=-1;dc<=1;dc++){
+          if(!dr&&!dc)continue;var nr=mr+dr,nc=mc+dc;
+          if(nr<0||nr>7||nc<0||nc>7)continue;
+          var ni=nr*8+nc,adj=board.charAt(ni);
+          if(colOf(adj)===myCol&&adj.toLowerCase()!=='k'&&!shd[ni]){setAt(ni,'.');delete web[ni];delete shd[ni];chainCount++;}
+        }
+      }
+      sel=-1;
+      endTurn(pendingDeath.chain?'⛓️ Смертельная метка сработала: цель и соседние фигуры уничтожены ('+(chainCount+1)+').':'☠️ Смертельная метка сработала: выбранная фигура уничтожена при попытке движения.','МЕТКА СРАБОТАЛА!','fx-sukuna','☠️');
+      return;
+    }
+    if(targetP!=='.' && targetP.toLowerCase()==='k' && mhTarget && mhTarget.active && (mhTarget.adapt>0 || mhTarget.lives>0)){
+      var wasAdapting=mhTarget.adapt>0;
+      if(wasAdapting){mhTarget.adapt=0;mhTarget.lock=6;mhTarget.lives=Math.min(2,(mhTarget.lives||0)+1);}
+      else mhTarget.lives=Math.max(0,(mhTarget.lives||0)-1);
+      sel=-1;
+      // Защита Махораги не выдаёт себя: без значка, лога, баннера и эффекта у атакующего.
+      endTurn('', '', '', '');
+      return;
+    }
+    lastMove={from:sel,to:i,piece:p,captured:targetP};
+    var movingClone=cloneTimers[sel], movingRevert=pieceReverts[sel];
+    if(targetP!=='.'){delete cloneTimers[i];delete pieceReverts[i];}
+    if(movingClone){cloneTimers[i]=movingClone;delete cloneTimers[sel];}
+    if(movingRevert){pieceReverts[i]=movingRevert;delete pieceReverts[sel];}
+    var stoneMsg = '';
+    if (targetP && targetP != '.') stoneMsg = awardThanosStone(myCol);
+    if (p == 'P' && r == 0) p = 'Q';
+    if (p == 'p' && r == 7) p = 'q';
+    setAt(i, p); setAt(sel, '.');
+    if (shd[sel]) { shd[i] = shd[sel]; delete shd[sel]; }
+    delete web[i];
+    var trapOwner=myCol==='w'?'b':'w';
+    if(nueTraps[trapOwner] && nueTraps[trapOwner][i]){
+      web[i]=2; delete nueTraps[trapOwner][i];
+      stoneMsg+=' 🦅 Ловушка Нуэ сработала: фигура оглушена!';
+    }
+    if(spatialTraps[trapOwner]&&spatialTraps[trapOwner].trap===i){
+      var trapDest=spatialTraps[trapOwner].dest, trappedPiece=board.charAt(i);
+      if(board.charAt(trapDest)==='.'){
+        setAt(trapDest,trappedPiece);setAt(i,'.');
+        if(shd[i]){shd[trapDest]=shd[i];delete shd[i];}
+        if(web[i]){web[trapDest]=web[i];delete web[i];}
+        if(lastMove)lastMove.to=trapDest;
+        stoneMsg+=' 🌀 Пространственная ловушка переместила фигуру на заранее выбранную клетку!';
+      }else{
+        web[i]=2;stoneMsg+=' 🌀 Пространственная ловушка сработала, но выход был занят: фигура обездвижена.';
+      }
+      delete spatialTraps[trapOwner];
+    }
+    sel = -1;
+    if(forcedMove && forcedMove.forColor===myCol) forcedMove=null;
+    endTurn((myCol == 'w' ? 'Белые' : 'Чёрные') + ' походили.' + stoneMsg, '', '', '');
+    return;
+  }
+  sel = (colOf(board.charAt(i)) == myCol && !web[i] && sel != i) ? i : -1;
+  draw();
+}
+
+function draw() {
+  var b = document.getElementById('board');
+  b.innerHTML = '';
+  var mvs = (sel >= 0 && !tgt) ? rawMoves(board, sel, false) : [];
+  var wDanger = isKingAttacked('w');
+  var bDanger = isKingAttacked('b');
+
+  for (var k = 0; k < 64; k++) {
+    var i = (myCol == 'b' ? 63 - k : k);
+    var r = Math.floor(i / 8), c = i % 8;
+    var d = document.createElement('div');
+    d.className = 'sq ' + ((r + c) % 2 == 0 ? 'l' : 'd');
+    var p = board.charAt(i);
+    if((p==='K'||p==='k')&&colOf(p)===myCol&&mahoragaState[colOf(p)]&&mahoragaState[colOf(p)].active)d.classList.add('mahoraga');
+    if(nueTraps[myCol]&&nueTraps[myCol][i])d.classList.add('nue-trap');
+    if(deathMarks[myCol]&&deathMarks[myCol].pos===i)d.classList.add('death-mark');
+    if(spatialTraps[myCol]&&spatialTraps[myCol].trap===i)d.classList.add('spatial-trap');
+    if ((p == 'K' && wDanger) || (p == 'k' && bDanger)) d.classList.add('king-danger');
+    if (sel == i) d.classList.add('sel');
+    if (mvs.indexOf(i) >= 0) d.classList.add('mov');
+    if (web[i]) d.classList.add('web');
+    if (shd[i]) d.classList.add('shd');
+    if(myMines.indexOf(i)>=0)d.classList.add('mine');
+    if(cloneTimers[i])d.classList.add('clone');
+    if (tgt && isValidTarget(i)) d.classList.add('tgt');
+    if (rwPending && rwTargetValid(i)) d.classList.add('tgt');
+    if (p && p != '.') { d.innerText = icon(p); d.classList.add(colOf(p)=='w'?'piece-w':'piece-b'); }
+    d.onclick = (function(x){ return function(){ clickSq(x); }; })(i);
+    b.appendChild(d);
+  }
+}
+
+function renderCharacterCatalog(){
+  var root=document.getElementById('character-catalog'); if(!root)return;
+  var html='';
+  for(var i=0;i<CHARS.length;i++){
+    var id=CHARS[i], info=charInfo(id), skills=getSkills(id);
+    html+='<details><summary>'+info.name+'</summary>'+(info.group?'<div style="color:#a5f3fc;font-weight:700;margin:5px 0">'+info.group+'</div><div style="color:#94a3b8;margin:4px 0">'+info.passive+'</div>':'')+'<ul>';
+    for(var j=0;j<skills.length;j++){
+      var sk=skills[j];
+      html+='<li><b>'+sk.n+'</b><br>'+sk.d+'</li>';
+    }
+    html+='</ul></details>';
+  }
+  root.innerHTML=html;
+}
+
+function ui() {
+  var st = document.getElementById('st');
+  if (gameOver) st.innerText = '🏆 ИГРА ОКОНЧЕНА!';
+  else if (!myCol) st.innerText = 'Выбери роль сверху';
+  else if (!started) st.innerText = 'Ожидание друга...';
+  else if (rwPending) st.innerText = '🎯 '+rwPrompt(rwPending.mode,rwPending.stage).toUpperCase();
+  else if (tgt) st.innerText = (['th_space2','swap2','heimdall_dest','clone_dest','spatial_trap_2'].indexOf(tgt)>=0) ? '🎯 ВЫБЕРИ ВТОРУЮ КЛЕТКУ!' : '🎯 ВЫБЕРИ ЦЕЛЬ НА ДОСКЕ!';
+  else st.innerText = (turn == myCol ? '🟢 ТВОЙ ХОД!' : '⏳ Ход противника...');
+
+  var mHtml = 'Энергия: ' + mana + ' ⚡';
+  if (myC && myC.id == 'thanos') {
+    var sArr = myStones();
+    var icons = ['🟣','🔵','🔴','🟠','🟢','🟡'];
+    mHtml += '<div class="stones-bar">';
+    for (var i = 0; i < 6; i++) mHtml += '<span class="stone-dot ' + (sArr[i] ? 'active' : '') + '">' + icons[i] + '</span>';
+    mHtml += '</div>';
+  }
+  if(myC&&(myC.id==='megumi'||(myC.id==='sukuna'&&sukunaMegumiFusion))&&mahoragaState[myCol]&&mahoragaState[myCol].active){
+    var mhStatus=mahoragaState[myCol];
+    mHtml+='<div style="font-size:11px;color:#7dd3fc;margin-top:5px">⚙️ Махорага · жизни '+mhStatus.lives+'/2 · адаптация '+mhStatus.adapt+' · усиление '+mhStatus.age+'/6</div>';
+  }
+  if(myC&&myC.id==='sukuna'&&sukunaMegumiFusion)mHtml+='<div style="font-size:11px;color:#fca5a5;margin-top:4px">👹 Переселение: техники Десяти теней освоены</div>';
+  document.getElementById('mana-box').innerHTML = mHtml;
+  document.getElementById('my-c').innerText = myC ? myC.name : 'Персонаж не выбран';
+  var passiveBox=document.getElementById('char-passive'); if(passiveBox)passiveBox.innerText=myC&&myC.group?(myC.group+' · '+myC.passive):'';
+  document.getElementById('en-c').innerText = enC ? ('Противник: ' + enC.name) : 'Противник: ожидание...';
+  if(reflectArmed && myC && myC.id==='heimdall') document.getElementById('en-c').innerText += ' · 🪞 отражение подготовлено (видно только вам)';
+  document.getElementById('btn-cancel').style.display = (tgt || rwPending) ? 'block' : 'none';
+
+  renderCharacterCatalog();
+  var box = document.getElementById('skills-box');
+  box.innerHTML = '';
+  if (myC && started && !gameOver) {
+    var list = getSkills(myC.id);
+    var canAct = (turn == myCol && !tgt && !rwPending && !(forcedMove && forcedMove.forColor===myCol));
+    var canInterrupt = (turn != myCol && !tgt && !rwPending);
+    for (var j = 0; j < list.length; j++) {
+      var sk = list[j];
+      var btn = document.createElement('button');
+      btn.className = 'ab';
+      if (sk.snap) btn.style.borderLeftColor = '#f59e0b';
+      btn.innerHTML = '<b>' + sk.n + '</b><span>' + sk.d + '</span>';
+      btn.disabled = !((sk.anytime ? (canAct || canInterrupt) : (sk.interrupt ? canInterrupt : canAct)) && sk.ok && mana >= sk.c);
+      btn.onclick = function(fn){return function(){pendingAbilityCast=true;fn();};}(sk.fn);
+      box.appendChild(btn);
+    }
+  }
+  var hp=document.getElementById('hakari-panel'); if(hp)hp.remove();
+  if(myC && myC.id=='hakari' && started){
+    var panel=document.createElement('div');panel.id='hakari-panel';panel.className='panel';
+    panel.innerHTML='<h3>🎰 Автомат Хакари</h3><div>Прокрутов: '+hakariRolls+' | Джекпот: '+(hakariJackpotReady?'ОТКРЫТ':'не выпал')+'</div><button onclick="buyHakariRolls()" '+((turn!=myCol||mana<5||hakariRolls>0)?'disabled':'')+'>Купить 5 прокрутов — 5⚡</button><button onclick="rollHakari()" '+(hakariRolls<=0?'disabled':'')+'>Крутить (10%)</button>';
+    box.appendChild(panel);
+  }
+  var pp=document.getElementById('sukuna-possession-panel');if(pp)pp.remove();
+  if(pendingPossession.color===myCol&&turn===myCol&&myC&&myC.id==='sukuna'&&Date.now()<=pendingPossession.until){
+    var possessionPanel=document.createElement('div');possessionPanel.id='sukuna-possession-panel';possessionPanel.className='panel';
+    possessionPanel.innerHTML='<h3>👹 Захват тела Мегуми</h3><div style="font-size:12px;color:#fca5a5">Окно открыто 5 секунд после призыва Махораги. Стоимость — 10⚡.</div><button onclick="useSukunaPossession()" '+(mana<10?'disabled':'')+'>🩸 Переселиться в Мегуми — 10⚡</button>';
+    box.appendChild(possessionPanel);
+  }
+}
+
+function logMsg(t) {
+  var l = document.getElementById('log'), d = document.createElement('div');
+  d.innerText = '• ' + t; l.appendChild(d); l.scrollTop = l.scrollHeight;
+}
+function showBan(t) {
+  var b = document.getElementById('banner');
+  b.innerText = t; b.classList.add('show');
+  setTimeout(function(){ b.classList.remove('show'); }, 2100);
+}
+
+draw(); ui();
+refreshRooms();
+setInterval(refreshRooms, 2500);
+restoreRoomSession();
+</script>
+</body>
+</html>
