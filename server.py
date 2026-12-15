@@ -7,6 +7,11 @@ import secrets
 import threading
 import time
 import random
+import hashlib
+import hmac
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
 
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_FILE = BASE_DIR / "index.html"
@@ -16,7 +21,76 @@ PORT = int(os.environ.get("PORT", "8000"))
 
 rooms = {}
 rooms_lock = threading.RLock()
-ROOM_IDLE_SECONDS = 180
+ROOM_IDLE_SECONDS = 60
+PRESENCE_SECONDS = 45
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+
+# PostgreSQL is used on Render when DATABASE_URL is configured. SQLite is a
+# convenient local fallback; on Render it is ephemeral unless a disk is mounted.
+def db_connect():
+    if DATABASE_URL:
+        import psycopg2
+        conn = psycopg2.connect(DATABASE_URL, sslmode="require")
+        conn.autocommit = False
+        return conn, True
+    conn = sqlite3.connect(BASE_DIR / "multiverse.sqlite3", timeout=20)
+    conn.row_factory = sqlite3.Row
+    return conn, False
+
+def db_exec(conn, pg, sql, args=()):
+    if pg: sql = sql.replace("?", "%s")
+    cur = conn.cursor(); cur.execute(sql, args); return cur
+
+def init_db():
+    conn, pg = db_connect()
+    try:
+        db_exec(conn, pg, "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, salt TEXT NOT NULL, elo INTEGER NOT NULL DEFAULT 1000, created_at TEXT NOT NULL)")
+        db_exec(conn, pg, "CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, last_seen DOUBLE PRECISION NOT NULL)")
+        db_exec(conn, pg, "CREATE TABLE IF NOT EXISTS presence (user_id TEXT PRIMARY KEY, last_seen DOUBLE PRECISION NOT NULL)")
+        conn.commit()
+    finally: conn.close()
+
+def password_hash(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 240000).hex()
+
+def user_from_token(token):
+    if not token: return None
+    conn, pg = db_connect()
+    try:
+        cur = db_exec(conn, pg, "SELECT u.id,u.username,u.elo FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?", (token,))
+        row = cur.fetchone()
+        if not row: return None
+        if pg: user = {"id":row[0],"username":row[1],"elo":row[2]}
+        else: user = dict(row)
+        db_exec(conn, pg, "UPDATE sessions SET last_seen=? WHERE token=?", (time.time(), token))
+        db_exec(conn, pg, "INSERT INTO presence(user_id,last_seen) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_seen=excluded.last_seen", (user["id"],time.time()))
+        conn.commit(); return user
+    finally: conn.close()
+
+def online_count():
+    conn, pg = db_connect()
+    try:
+        cur=db_exec(conn,pg,"SELECT COUNT(*) FROM presence WHERE last_seen>?",(time.time()-PRESENCE_SECONDS,))
+        row=cur.fetchone(); return int(row[0])
+    finally: conn.close()
+
+def award_match(room, winner_role):
+    if room.get("rated_done") or not room.get("host_user") or not room.get("guest_user"):
+        return
+    room["rated_done"] = True
+    conn, pg = db_connect()
+    try:
+        ids=[room.get("host_user"),room.get("guest_user")]
+        cur=db_exec(conn,pg,"SELECT id,elo FROM users WHERE id IN (?,?)",tuple(ids))
+        rows=cur.fetchall(); ratings={r[0]:int(r[1]) for r in rows}
+        if len(ratings)!=2: return
+        a,b=ids; ra,rb=ratings[a],ratings[b]
+        expected_a=1/(1+10**((rb-ra)/400)); expected_b=1-expected_a
+        score_a=1 if winner_role=="w" else 0; score_b=1-score_a
+        delta_a=round(32*(score_a-expected_a)); delta_b=round(32*(score_b-expected_b))
+        new_a=max(0,ra+delta_a); new_b=max(0,rb+delta_b)
+        db_exec(conn,pg,"UPDATE users SET elo=? WHERE id=?",(new_a,a)); db_exec(conn,pg,"UPDATE users SET elo=? WHERE id=?",(new_b,b)); conn.commit()
+    finally: conn.close()
 
 
 def clean_rooms():
@@ -35,6 +109,7 @@ def clean_rooms():
                 continue
             if room["guest_token"] is not None and not guest_alive:
                 room["guest_token"] = None
+                room["guest_user"] = None; room["guest_name"] = ""
                 room["last_seen"].pop("b", None)
                 room["state"] = initial_state(room["state"].get("ver", 0) + 1)
                 room["rematch_votes"] = {"w": False, "b": False}
@@ -126,15 +201,22 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/":
             self.serve_index()
             return
+        if parsed.path == "/api/me":
+            user = user_from_token(self.headers.get("X-Auth-Token", ""))
+            if not user: self.send_json(401, {"error":"Войдите в аккаунт"})
+            else: self.send_json(200, {"user":user,"online":online_count()})
+            return
         if parsed.path == "/api/rooms":
             clean_rooms()
             with rooms_lock:
                 result = [
                     {"id": rid, "name": room["name"],
-                     "players": 2 if room["guest_token"] else 1}
+                     "players": 2 if room["guest_token"] else 1,
+                     "host": room.get("host_name", "Игрок"),
+                     "guest": room.get("guest_name", "")}
                     for rid, room in rooms.items()
                 ]
-            self.send_json(200, {"rooms": result})
+            self.send_json(200, {"rooms": result, "online": online_count()})
             return
         if parsed.path == "/api/state":
             room_id = parse_qs(parsed.query).get("room", [""])[0]
@@ -148,6 +230,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = dict(room["state"])
                 result["playerCount"] = 2 if room["guest_token"] else 1
                 result["roomName"] = room["name"]
+                result["hostName"] = room.get("host_name", "Игрок")
+                result["guestName"] = room.get("guest_name", "")
+                result["hostElo"] = room.get("host_elo", 1000)
+                result["guestElo"] = room.get("guest_elo", 1000)
                 result["rematchVotes"] = dict(room["rematch_votes"])
                 result["myMines"] = list(room["mines_by_role"][role])
                 result["myReflect"] = bool(room["reflect_by_role"][role])
@@ -160,17 +246,74 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         data = self.read_json()
 
+        if parsed.path in ("/api/register", "/api/login"):
+            username=str(data.get("username","")).strip()
+            password=str(data.get("password", ""))
+            if not (3 <= len(username) <= 20) or not all(c.isalnum() or c in "_-" for c in username):
+                self.send_json(400,{"error":"Логин: 3–20 символов, только буквы, цифры, _ и -"}); return
+            if len(password)<6 or len(password)>128:
+                self.send_json(400,{"error":"Пароль должен содержать от 6 до 128 символов"}); return
+            conn, pg = db_connect()
+            try:
+                cur=db_exec(conn,pg,"SELECT id,username,password_hash,salt,elo FROM users WHERE username=?",(username,)); row=cur.fetchone()
+                if parsed.path=="/api/register":
+                    if row: self.send_json(409,{"error":"Такой логин уже занят"}); return
+                    uid=secrets.token_hex(16); salt=secrets.token_hex(16); hashed=password_hash(password,salt)
+                    db_exec(conn,pg,"INSERT INTO users(id,username,password_hash,salt,elo,created_at) VALUES(?,?,?,?,1000,?)",(uid,username,hashed,salt,datetime.utcnow().isoformat()))
+                    elo=1000
+                else:
+                    if not row: self.send_json(401,{"error":"Неверный логин или пароль"}); return
+                    uid=row[0]; username=row[1]; hashed=row[2]; salt=row[3]; elo=int(row[4])
+                    if not hmac.compare_digest(password_hash(password,salt),hashed): self.send_json(401,{"error":"Неверный логин или пароль"}); return
+                token=secrets.token_urlsafe(36)
+                db_exec(conn,pg,"INSERT INTO sessions(token,user_id,last_seen) VALUES(?,?,?)",(token,uid,time.time()))
+                db_exec(conn,pg,"INSERT INTO presence(user_id,last_seen) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_seen=excluded.last_seen",(uid,time.time()))
+                conn.commit(); self.send_json(200,{"token":token,"user":{"id":uid,"username":username,"elo":elo}}); return
+            except Exception as e:
+                conn.rollback(); self.send_json(500,{"error":"Ошибка базы данных"}); return
+            finally: conn.close()
+
+        if parsed.path == "/api/heartbeat":
+            user=user_from_token(self.headers.get("X-Auth-Token", ""))
+            if not user: self.send_json(401,{"error":"Сессия истекла"})
+            else: self.send_json(200,{"ok":True,"online":online_count(),"user":user})
+            return
+
+        if parsed.path == "/api/logout":
+            token=self.headers.get("X-Auth-Token", "")
+            conn,pg=db_connect()
+            try:
+                cur=db_exec(conn,pg,"SELECT user_id FROM sessions WHERE token=?",(token,)); row=cur.fetchone()
+                if row:
+                    uid=row[0]; db_exec(conn,pg,"DELETE FROM sessions WHERE token=?",(token,)); db_exec(conn,pg,"DELETE FROM presence WHERE user_id=?",(uid,)); conn.commit()
+            finally: conn.close()
+            self.send_json(200,{"ok":True}); return
+
         if parsed.path == "/api/create":
+            user=user_from_token(self.headers.get("X-Auth-Token", ""))
+            if not user: self.send_json(401,{"error":"Сначала войдите в аккаунт"}); return
             clean_rooms()
             name = str(data.get("name", "Комната")).strip()[:32] or "Комната"
             room_id = secrets.token_urlsafe(5).replace("-", "").replace("_", "")[:7].upper()
             token = secrets.token_urlsafe(24)
             with rooms_lock:
+                for old_id, old_room in list(rooms.items()):
+                    if old_room.get("host_user") == user["id"]:
+                        rooms.pop(old_id, None)
+                    elif old_room.get("guest_user") == user["id"]:
+                        old_room["guest_token"] = None; old_room["guest_user"] = None; old_room["guest_name"] = ""
+                        old_room["last_seen"].pop("b", None)
+                        old_room["state"] = initial_state(old_room["state"].get("ver",0)+1)
+                        old_room["rematch_votes"] = {"w":False,"b":False}
+                        old_room["mines_by_role"] = {"w":[],"b":[]}; old_room["reflect_by_role"] = {"w":False,"b":False}
                 while room_id in rooms:
                     room_id = secrets.token_urlsafe(5).replace("-", "").replace("_", "")[:7].upper()
                 rooms[room_id] = {
                     "name": name,
                     "host_token": token,
+                    "host_user": user["id"], "host_name": user["username"], "host_elo": user["elo"],
+                    "guest_user": None, "guest_name": "", "guest_elo": 1000,
+                    "rated_done": False,
                     "guest_token": None,
                     "created": time.time(),
                     "last_seen": {"w": time.time()},
@@ -183,6 +326,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/join":
+            user=user_from_token(self.headers.get("X-Auth-Token", ""))
+            if not user: self.send_json(401,{"error":"Сначала войдите в аккаунт"}); return
             clean_rooms()
             room_id = str(data.get("id", "")).strip()
             with rooms_lock:
@@ -193,7 +338,20 @@ class Handler(BaseHTTPRequestHandler):
                 if room["guest_token"] is not None:
                     self.send_json(409, {"error": "Комната уже заполнена"})
                     return
+                if user["id"] == room.get("host_user"):
+                    self.send_json(409, {"error": "Нельзя подключиться к собственной комнате вторым игроком"}); return
+                # If this account was left in an older room, detach that stale seat first.
+                for old_id, old_room in list(rooms.items()):
+                    if old_id != room_id and old_room.get("guest_user") == user["id"]:
+                        old_room["guest_token"] = None; old_room["guest_user"] = None; old_room["guest_name"] = ""
+                        old_room["last_seen"].pop("b", None)
+                        old_room["state"] = initial_state(old_room["state"].get("ver",0)+1)
+                        old_room["rematch_votes"] = {"w":False,"b":False}
+                        old_room["mines_by_role"] = {"w":[],"b":[]}; old_room["reflect_by_role"] = {"w":False,"b":False}
+                    if old_id != room_id and old_room.get("host_user") == user["id"]:
+                        rooms.pop(old_id, None)
                 token = secrets.token_urlsafe(24)
+                room["guest_user"] = user["id"]; room["guest_name"] = user["username"]; room["guest_elo"] = user["elo"]
                 room["guest_token"] = token
                 room["last_seen"]["b"] = time.time()
                 room["state"]["ver"] += 1
@@ -251,6 +409,7 @@ class Handler(BaseHTTPRequestHandler):
                     "cloneTimers", "forcedMove", "lastMove", "pieceReverts", "sideSwap",
                     "mahoragaState", "nueTraps", "deathMarks", "spatialTraps", "pendingPossession", "sukunaMegumiFusion", "gameOver", "winner", "log", "ban", "fx", "emj"
                 }
+                was_over = bool(state.get("gameOver"))
                 old_board = state.get("board", "")
                 new_board = data.get("board", old_board)
                 mine_log = ""
@@ -290,6 +449,8 @@ class Handler(BaseHTTPRequestHandler):
                     state["winner"] = mine_king_winner
                 state["ver"] += 1
                 room["last_seen"][role] = time.time()
+                if not was_over and state.get("gameOver") and state.get("winner") in ("w", "b"):
+                    award_match(room, state.get("winner"))
             self.send_json(200, {"ok": True})
             return
 
@@ -319,6 +480,7 @@ class Handler(BaseHTTPRequestHandler):
                                       "log": "🔄 Оба игрока согласились на реванш! Новые персонажи выбраны сервером.",
                                       "rematchId": old_id + 1})
                     room["state"] = new_state
+                    room["rated_done"] = False
                     room["rematch_votes"] = {"w": False, "b": False}
                     room["mines_by_role"] = {"w": [], "b": []}
                     room["reflect_by_role"] = {"w": False, "b": False}
@@ -375,6 +537,7 @@ class Handler(BaseHTTPRequestHandler):
                     rooms.pop(room_id, None)
                 elif room["guest_token"] and token and secrets.compare_digest(token, room["guest_token"]):
                     room["guest_token"] = None
+                    room["guest_user"] = None; room["guest_name"] = ""
                     room["last_seen"].pop("b", None)
                     room["state"] = initial_state(room["state"].get("ver", 0) + 1)
                     room["rematch_votes"] = {"w": False, "b": False}
@@ -409,6 +572,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    init_db()
     if not INDEX_FILE.is_file():
         raise SystemExit("ОШИБКА: рядом с server.py не найден index.html: " + str(INDEX_FILE))
 

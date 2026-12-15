@@ -55,9 +55,10 @@
     font-size: clamp(34px, 5.5vw, 54px); cursor: pointer; position: relative; user-select: none; transition: background 0.15s;
   }
   .l { background: #cbd5e1; color: #0f172a; }
-  .sq.piece-w { color:#fff; text-shadow:0 1px 2px #475569, 0 0 1px #111827; }
-  .sq.piece-b { color:#111; text-shadow:0 1px 1px #e2e8f0; }
-  .sq.piece-w,.sq.piece-b { font-weight:700; opacity:1; }
+  .sq.piece-w,.sq.piece-b { font-weight:900; opacity:1; }
+  .piece-glyph { display:inline-block; line-height:1; transform:translateY(-1px); }
+  .piece-w .piece-glyph { color:#fff; background:linear-gradient(145deg,#ffffff 8%,#f8fafc 36%,#cbd5e1 68%,#94a3b8 100%); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; -webkit-text-stroke:1.15px #64748b; filter:drop-shadow(0 2px 1px #0f172a) drop-shadow(0 0 2px #fff); }
+  .piece-b .piece-glyph { color:#111827; background:linear-gradient(145deg,#475569,#020617 70%); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; -webkit-text-stroke:1px #cbd5e1; filter:drop-shadow(0 2px 1px #000); }
   .extras { width:min(760px,96vw); margin:14px auto; display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
   .panel { background:#131c31; border:1px solid #334155; border-radius:12px; padding:12px; width:min(365px,96vw); }
   .panel h3 { margin:0 0 9px; color:#facc15; }
@@ -153,6 +154,7 @@
     100% { opacity: 0; transform: translate(-50%, -140px) scale(1.6); }
   }
 
+  .account-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;padding:10px 12px;border:1px solid #334155;border-radius:10px;background:#0b1220;color:#e2e8f0}.account-bar button{margin-left:5px}.auth-modal{position:fixed;inset:0;z-index:500;display:flex;align-items:center;justify-content:center;background:#020617dd;padding:16px}.auth-card{position:relative;width:min(380px,94vw);padding:24px;background:#131c31;border:1px solid #475569;border-radius:16px;box-shadow:0 20px 70px #000a}.auth-card h2{margin-top:0}.auth-card label{display:block;margin:12px 0;color:#cbd5e1;font-size:13px}.auth-card input{display:block;width:100%;margin-top:5px;padding:11px;border:1px solid #475569;border-radius:8px;background:#090d16;color:#fff}.auth-card form>button{width:100%;margin-top:8px}.auth-close{position:absolute;right:12px;top:12px;background:#475569}.auth-card #auth-error{color:#fca5a5;font-size:12px;margin-top:12px;min-height:16px}
   .room-lobby { width:min(900px,96vw); margin:5vh auto 20px; padding:24px; background:#131c31; border:1px solid #334155; border-radius:18px; box-shadow:0 18px 55px rgba(0,0,0,.45); }
   .room-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
   .room-heading h1 { margin:0; font-size:clamp(22px,4vw,32px); }
@@ -210,6 +212,10 @@
 <body>
 
 <div id="room-lobby" class="room-lobby">
+  <div id="account-bar" class="account-bar">
+    <div id="account-status">Гость · войдите или зарегистрируйтесь</div>
+    <div id="account-actions"><button onclick="openAuth('login')">Войти</button><button onclick="openAuth('register')" style="background:#059669">Регистрация</button></div>
+  </div>
   <div class="room-heading">
     <div><h1>♟️ Шахматы Мультивселенной</h1><p>Special Edition · LAN-клуб</p></div>
     <button onclick="createRoom()" class="create-room">＋ Создать комнату</button>
@@ -218,6 +224,7 @@
   <div id="room-list" class="room-list"><div class="empty-rooms">Пока нет комнат. Создай первую партию!</div></div>
   <div class="room-footnote">В каждой комнате играют ровно два человека. Полные комнаты нельзя открыть для входа.</div>
 </div>
+<div id="auth-modal" class="auth-modal" style="display:none"><div class="auth-card"><button class="auth-close" onclick="closeAuth()">✕</button><h2 id="auth-title">Вход</h2><form onsubmit="submitAuth(event)"><label>Логин<input id="auth-login" minlength="3" maxlength="20" autocomplete="username" required></label><label>Пароль<input id="auth-password" type="password" minlength="6" maxlength="128" autocomplete="current-password" required></label><button id="auth-submit" type="submit">Войти</button></form><div id="auth-error"></div></div></div>
 <div id="room-bar" class="room-bar"><span id="room-status">Комната</span><button onclick="leaveRoom()" class="leave-room">↩ Покинуть комнату</button></div>
 
 <div class="wrap">
@@ -288,7 +295,8 @@ var stonesW = [1,0,0,0,0,0], stonesB = [1,0,0,0,0,0], snapUsedW = false, snapUse
 var CHARS = ['thanos','stark','gojo','dio','sukuna','kira','vergil','naruto','goku','vader','hakari','naoya','yuta','doom','aizen','madara','saitama','luffy','lelouch','alucard','makima','escanor','asta','yoriichi','mob','megumi','mahito','rimuru','kratos','invincible','omniman','conquest','thragg','battlebeast','angstrom','atom_eve','heimdall','chiklentosik'];
 var hakariRolls=0, hakariJackpotReady=false;
 var roomId='', playerToken='', roomRole='', roomName='';
-var roomListBusy=false;
+var authToken=localStorage.getItem('mv_auth_token')||'', currentUser=null, authMode='login', roomListBusy=false;
+var roomHeartbeatTimer=null;
 var myMines=[], cloneTimers={}, forcedMove=null, lastMove=null, reflectArmed=false, sideSwap=false, lastSideSwap=false, pieceReverts={};
 var pendingAbilityCast=false, lastRematchId=-1, rematchVotes={w:false,b:false};
 var mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}};
@@ -733,9 +741,9 @@ function fourthAbility(id){
   aizen:{kind:'control',name:'🌀 Подчинение',cost:7,desc:'На один ход получаешь контроль над выбранной вражеской фигурой.'},
   madara:{kind:'blackhole',name:'🕳️ Чёрная дыра 2×2',cost:10,desc:'Уничтожает фигуры в выбранной области 2×2, кроме королей.'},
   saitama:{kind:'blackhole',name:'🕳️ Гравитационный коллапс',cost:12,desc:'Поглощает фигуры в выбранной области 2×2, кроме королей.'},
-  luffy:{kind:'clone',name:'✧ Эхо-воина',cost:5,desc:'Копирует выбранную свою фигуру на 3 своих хода.'},
+  luffy:{kind:'clone',name:'✧ Эхо-воина',cost:5,desc:'Копирует выбранную свою фигуру на 3 своих хода; создание расходует ход.'},
   lelouch:{kind:'forced',name:'👁️ Приказ',cost:7,desc:'Выбери вражескую фигуру и её следующий легальный ход: противник обязан выполнить его.'},
-  alucard:{kind:'clone',name:'✧ Теневой двойник',cost:6,desc:'Создаёт временную копию выбранной своей фигуры на 3 твоих хода.'},
+  alucard:{kind:'clone',name:'✧ Теневой двойник',cost:6,desc:'Создаёт временную копию выбранной своей фигуры на 3 твоих хода; создание расходует ход.'},
   makima:{kind:'control',name:'🌀 Подчинение',cost:8,desc:'На один ход получаешь контроль над выбранной вражеской фигурой.'},
   escanor:{kind:'blackhole',name:'🕳️ Чёрная дыра 2×2',cost:12,desc:'Поглощает фигуры в выбранной области 2×2, кроме королей.'},
   asta:{kind:'time',name:'⏳ Остановка времени',cost:8,desc:'Противник пропускает следующий ход. Высокая стоимость.'},
@@ -785,7 +793,10 @@ function getSkills(id){
   // Танос — отдельная механика: 6 Камней Бесконечности + 7-й навык «Щелчок».
   // Не включать в общую схему 3+1.
   return getSkillsLegacy(id);
- }else if(id==='hakari'||id==='sukuna'||id==='heimdall'){
+ }else if(id==='hakari'){
+  // У Хакари особый четвёртый навык — Джекпот, не общий клон.
+  return getSkillsLegacy(id);
+ }else if(id==='sukuna'||id==='heimdall'){
   base=getSkillsLegacy(id).slice(0,3);
  }else{
   base=rwSkillList(id)||getSkillsLegacy(id).slice(0,3);
@@ -863,7 +874,7 @@ function getSkillsLegacy(id) {
     {n:'🎰 Удар по автомату (2⚡)',d:'Телепортирует выбранную фигуру на пустую клетку',c:2,ok:true,fn:function(){setTgt('th_space1',2);}},
     {n:'🪙 Нечестная игра (3⚡)',d:'Оглушает выбранную вражескую фигуру на 2 хода',c:3,ok:true,fn:function(){setTgt('knv',3);}},
     {n:'♾️ Неуёмная энергия (5⚡)',d:'Даёт щит своим коням и ладьям на 2 хода',c:5,ok:true,fn:useHakariEnergy},
-    {n:'🎰 ДЖЕКПОТ — 777 (15⚡)',d:hakariJackpotReady?'Джекпот открыт! Даёт 4 полноценных хода после активации.':'Сначала выбей джекпот прокрутами в панели Хакари.',c:15,ok:hakariJackpotReady,fn:useHakariJackpot}
+    {n:'🎰 ДЖЕКПОТ — 777 (15⚡)',d:hakariJackpotReady?'Джекпот открыт! Даёт 5 дополнительных ходов подряд после активации.':'Сначала выбей джекпот прокрутами в панели Хакари.',c:15,ok:hakariJackpotReady,fn:useHakariJackpot}
   ];
   if (id == 'naoya') return [
     {n:'⏱️ Проекция 24 FPS (3⚡)',d:'Фиксирует выбранную фигуру противника на 3 хода',c:3,ok:true,fn:function(){setTgt('knv3',3);}},
@@ -987,7 +998,7 @@ function getSkillsLegacy(id) {
     {n:'👁️ Предсказание Хеймдаля (5⚡)',d:'Выбери вражескую фигуру и одну из её легальных клеток. Следующий ход врага обязан быть именно таким.',c:5,ok:true,fn:function(){setTgt('heimdall_piece',5);}},
     {n:'🪞 Отражение судьбы (4⚡)',d:'Тайно подготовь отражение. Следующая вражеская способность будет отменена и потратит его энергию.',c:4,ok:true,fn:useReflect},
     {n:'⏪ Откат одной фигуры (3⚡)',d:'Возвращает только фигуру, сделавшую последний обычный ход, на её прежнюю клетку.',c:3,ok:!!lastMove,fn:function(){setTgt('rewind_piece',3);}},
-    {n:'✧ Эхо-воина (4⚡)',d:'Выбери свою фигуру, затем пустую клетку. Клон существует 3 твоих хода. Активация не тратит ход.',c:4,ok:true,fn:function(){setTgt('clone_piece',4);}}
+    {n:'✧ Эхо-воина (4⚡)',d:'Выбери свою фигуру, затем пустую клетку. Клон существует 3 твоих хода. Создание клона расходует обычный ход.',c:4,ok:true,fn:function(){setTgt('clone_piece',4);}}
   ];
   return [
     { n: '✋ Удушение Силой (2⚡)', d: 'Замораживает врага на 2 хода', c: 2, ok: true, fn: function(){ setTgt('knv', 2); } },
@@ -1236,7 +1247,7 @@ setInterval(function(){
     if (s.log && s.log !== lastLog) { lastLog = s.log; logMsg(s.log); }
     if (s.ban) showBan(s.ban);
     if (s.fx || s.emj) fx(s.fx || '', 2200, s.emj || '');
-    document.getElementById('room-status').textContent = roomName + ' · ' + (s.playerCount || 1) + '/2 игроков';
+    document.getElementById('room-status').textContent = roomName + ' · '+(s.hostName||'Игрок')+' vs '+(s.guestName||'ожидание')+' · '+(s.playerCount || 1) + '/2';
     draw(); ui();
   }).catch(function(){});
 }, 600);
@@ -1246,14 +1257,14 @@ function refreshRooms() {
   roomListBusy = true;
   fetch('/api/rooms').then(function(r){ return r.json(); }).then(function(data){
     var root=document.getElementById('room-list'), rooms=data.rooms || [];
-    document.getElementById('rooms-count').textContent=rooms.length+' комнат';
+    document.getElementById('rooms-count').textContent=rooms.length+' комнат · онлайн: '+(data.online||0);
     if (!rooms.length) { root.innerHTML='<div class="empty-rooms">Пока нет комнат. Создай первую партию!</div>'; return; }
     root.innerHTML='';
     rooms.forEach(function(room){
       var item=document.createElement('div'); item.className='room-item';
       var info=document.createElement('div'), title=document.createElement('strong'), meta=document.createElement('div');
       title.textContent=room.name; meta.className='room-meta';
-      meta.textContent='Игроков: '+room.players+'/2 · '+(room.players===2?'Комната заполнена':'Ожидает игрока');
+      meta.textContent=(room.host||'Игрок')+' vs '+(room.guest||'ожидание')+' · '+room.players+'/2 · '+(room.players===2?'Комната заполнена':'Ожидает игрока');
       info.appendChild(title); info.appendChild(meta);
       var btn=document.createElement('button'); btn.className='join-room'+(room.players>=2?' full':'');
       btn.textContent=room.players>=2?'2/2 · Полная':'Присоединиться'; btn.disabled=room.players>=2;
@@ -1278,14 +1289,14 @@ function enterRoom(data) {
 function createRoom() {
   var name=prompt('Название комнаты:','Комната '+(Math.floor(Math.random()*900)+100));
   if(name===null)return; name=name.trim().slice(0,32)||'Комната';
-  fetch('/api/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})
+  fetch('/api/create',{method:'POST',headers:{'Content-Type':'application/json','X-Auth-Token':authToken},body:JSON.stringify({name:name})})
     .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'create');return d;});})
     .then(function(data){enterRoom(data);})
     .catch(function(e){alert('Не удалось создать комнату: '+e.message);});
 }
 
 function joinRoom(id) {
-  fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})})
+  fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json','X-Auth-Token':authToken},body:JSON.stringify({id:id})})
     .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'join');return d;});})
     .then(function(data){enterRoom(data);setRole('b');})
     .catch(function(e){alert('Не удалось присоединиться: '+e.message);refreshRooms();});
@@ -1506,11 +1517,16 @@ function applyTarget(i) {
     forcedMove={from:tempIdx,to:i,forColor:enCol()};
     endTurn('👁️ Хеймдаль увидел следующий ход: противник обязан сыграть выбранной фигурой на указанную клетку.','ПРЕДСКАЗАНИЕ ХЕЙМДАЛЯ!','fx-gojo','👁️');
   } else if(m=='clone_dest'){
-    var clonePiece=board.charAt(tempIdx); setAt(i,clonePiece); cloneTimers[i]={col:myCol,remaining:3};
+    var clonePiece=board.charAt(tempIdx);
+    if(!clonePiece || clonePiece==='.' || colOf(clonePiece)!==myCol || board.charAt(i)!=='.'){
+      mana=Math.min(20,mana+chosenCost);
+      tgt='';tgtCost=0;tempIdx=-1;
+      logMsg('Клон не создан: выбери свою фигуру и свободную клетку. Энергия возвращена.');
+      draw();ui();return;
+    }
+    setAt(i,clonePiece); cloneTimers[i]={col:myCol,remaining:3};
     tgt='';tgtCost=0;tempIdx=-1;pendingAbilityCast=false;
-    logMsg('✧ Создан временный клон. Он исчезнет после трёх твоих ходов.');
-    send({play:true,board:board,prevBoard:prevBoard,turn:turn,extraTurns:extraTurns,web:web,shd:shd,skipCount:skipCount,skipCol:skipCol,stonesW:stonesW,stonesB:stonesB,cloneTimers:cloneTimers,forcedMove:forcedMove,lastMove:lastMove,pieceReverts:pieceReverts,sideSwap:sideSwap,abilityCast:true,log:'✧ Создан временный клон (3 хода).'});
-    draw();ui();
+    endTurn('✧ Создан временный клон. Способность израсходовала ход; клон исчезнет после трёх твоих ходов.','ТЕНЕВОЙ КЛОН!','fx-gojo','✧');
   } else if(m=='rewind_piece'){
     var lm=lastMove; setAt(lm.from,lm.piece); setAt(lm.to,lm.captured||'.'); delete cloneTimers[lm.to]; lastMove=null;
     endTurn('⏪ Хеймдаль вернул последнюю перемещённую фигуру на её предыдущую позицию.','ЧАСТИЧНЫЙ ОТКАТ!','fx-zawarudo','⏪');
@@ -1598,7 +1614,7 @@ function useSnap() {
 }
 
 function useHakariEnergy(){if(mana<5)return;prevBoard=board;mana-=5;for(var i=0;i<64;i++)if(colOf(board.charAt(i))==myCol&&['n','r'].indexOf(board.charAt(i).toLowerCase())>=0)shd[i]=2;endTurn('♾️ Хакари зарядил коней и ладьи неуёмной энергией!','НЕУЁМНАЯ ЭНЕРГИЯ!','fx-thanos','🎰');}
-function useHakariJackpot(){if(mana<15||!hakariJackpotReady||turn!=myCol||gameOver)return;prevBoard=board;mana-=15;hakariJackpotReady=false;extraTurns=5;endTurn('🎰 ДЖЕКПОТ ХАКАРИ! После активации тебе доступны 4 полноценных хода подряд.','777 — БЕСКОНЕЧНЫЙ ДЖЕКПОТ!','fx-thanos','🎰');}
+function useHakariJackpot(){if(mana<15||!hakariJackpotReady||turn!=myCol||gameOver)return;prevBoard=board;mana-=15;hakariJackpotReady=false;extraTurns=5;endTurn('🎰 ДЖЕКПОТ ХАКАРИ! После активации тебе доступны 5 дополнительных ходов подряд.','777 — БЕСКОНЕЧНЫЙ ДЖЕКПОТ!','fx-thanos','🎰');}
 function buyHakariRolls(){if(!myC||myC.id!='hakari'||!started||turn!=myCol||mana<5||hakariRolls>0){logMsg('Пакет доступен Хакари в свой ход: 5⚡ за 5 прокрутов.');return;}mana-=5;hakariRolls=5;logMsg('🎟️ Куплен пакет из 5 прокрутов. Шанс джекпота — 10% за каждый.');ui();}
 function rollHakari(){if(hakariRolls<=0)return;hakariRolls--;if(Math.random()<0.10){hakariJackpotReady=true;hakariRolls=0;logMsg('🎰 ДЖЕКПОТ!!! Открыта способность за 15⚡!');}else logMsg('🎲 Не выпало. Осталось прокрутов: '+hakariRolls+'.');ui();}
 function useNaoyaFrameTrap(){if(mana<4)return;prevBoard=board;mana-=4;var e=[];for(var i=0;i<64;i++)if(colOf(board.charAt(i))==enCol()&&board.charAt(i).toLowerCase()!='k'&&!shd[i])e.push(i);e.sort(function(){return Math.random()-.5;});for(var j=0;j<Math.min(3,e.length);j++)web[e[j]]=1;endTurn('⏱️ Наоя зафиксировал до трёх фигур в проекции 24 FPS!','24 FPS — КАДРЫ ЗАМИРАЮТ!','fx-zawarudo','⏱️');}
@@ -1819,7 +1835,7 @@ function draw() {
     if(cloneTimers[i])d.classList.add('clone');
     if (tgt && isValidTarget(i)) d.classList.add('tgt');
     if (rwPending && rwTargetValid(i)) d.classList.add('tgt');
-    if (p && p != '.') { d.innerText = icon(p); d.classList.add(colOf(p)=='w'?'piece-w':'piece-b'); }
+    if (p && p != '.') { d.innerHTML = '<span class="piece-glyph">'+icon(p)+'</span>'; d.classList.add(colOf(p)=='w'?'piece-w':'piece-b'); }
     d.onclick = (function(x){ return function(){ clickSq(x); }; })(i);
     b.appendChild(d);
   }
@@ -1911,10 +1927,17 @@ function showBan(t) {
   setTimeout(function(){ b.classList.remove('show'); }, 2100);
 }
 
+function openAuth(mode){authMode=mode||'login';document.getElementById('auth-title').textContent=authMode==='register'?'Регистрация':'Вход';document.getElementById('auth-submit').textContent=authMode==='register'?'Создать аккаунт':'Войти';document.getElementById('auth-error').textContent='';document.getElementById('auth-password').value='';document.getElementById('auth-modal').style.display='flex';}
+function closeAuth(){document.getElementById('auth-modal').style.display='none';}
+function paintAccount(){var status=document.getElementById('account-status'),actions=document.getElementById('account-actions');if(currentUser){status.textContent=currentUser.username+' · ELO '+currentUser.elo;actions.innerHTML='<button onclick="logoutAccount()" style="background:#475569">Выйти</button>';}else{status.textContent='Гость · войдите или зарегистрируйтесь';actions.innerHTML='<button onclick="openAuth(&quot;login&quot;)">Войти</button><button onclick="openAuth(&quot;register&quot;)" style="background:#059669">Регистрация</button>';}}
+function submitAuth(ev){ev.preventDefault();var username=document.getElementById('auth-login').value.trim(),password=document.getElementById('auth-password').value;fetch('/api/'+(authMode==='register'?'register':'login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,password:password})}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Ошибка');return d;});}).then(function(d){authToken=d.token;currentUser=d.user;localStorage.setItem('mv_auth_token',authToken);paintAccount();closeAuth();refreshRooms();startPresence();}).catch(function(e){document.getElementById('auth-error').textContent=e.message;});}
+function startPresence(){if(roomHeartbeatTimer)clearInterval(roomHeartbeatTimer);if(!authToken)return;function ping(){fetch('/api/heartbeat',{method:'POST',headers:{'X-Auth-Token':authToken}}).then(function(r){if(!r.ok)throw new Error('expired');return r.json();}).then(function(d){if(d.user){currentUser=d.user;paintAccount();}}).catch(function(){authToken='';currentUser=null;localStorage.removeItem('mv_auth_token');paintAccount();});}ping();roomHeartbeatTimer=setInterval(ping,15000);}
+function logoutAccount(){if(roomId){alert('Сначала покиньте текущую комнату.');return;}fetch('/api/logout',{method:'POST',headers:{'X-Auth-Token':authToken}}).finally(function(){authToken='';currentUser=null;localStorage.removeItem('mv_auth_token');paintAccount();refreshRooms();});}
+function initializeAccount(){if(!authToken){paintAccount();refreshRooms();return;}fetch('/api/me',{headers:{'X-Auth-Token':authToken}}).then(function(r){if(!r.ok)throw new Error('auth');return r.json();}).then(function(d){currentUser=d.user;paintAccount();startPresence();refreshRooms();restoreRoomSession();}).catch(function(){authToken='';localStorage.removeItem('mv_auth_token');currentUser=null;paintAccount();refreshRooms();});}
+
 draw(); ui();
-refreshRooms();
 setInterval(refreshRooms, 2500);
-restoreRoomSession();
+initializeAccount();
 </script>
 </body>
 </html>
