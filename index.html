@@ -292,7 +292,7 @@ var started = false, gameOver = false, winner = '', ver = -1, spun = false, last
 // Камни бесконечности для белых и чёрных: [Сила, Пространство, Реальность, Душа, Время, Разум]
 var stonesW = [1,0,0,0,0,0], stonesB = [1,0,0,0,0,0], snapUsedW = false, snapUsedB = false;
 
-var CHARS = ['thanos','stark','gojo','dio','sukuna','kira','vergil','naruto','goku','vader','hakari','naoya','yuta','doom','aizen','madara','saitama','luffy','lelouch','alucard','makima','escanor','asta','yoriichi','mob','megumi','mahito','rimuru','kratos','invincible','omniman','conquest','thragg','battlebeast','angstrom','atom_eve','heimdall','chiklentosik'];
+var CHARS = ['thanos','stark','gojo','dio','sukuna','kira','vergil','naruto','goku','vader','hakari','naoya','yuta','doom','aizen','madara','saitama','luffy','lelouch','alucard','makima','escanor','asta','yoriichi','mob','megumi','mahito','rimuru','kratos','invincible','omniman','conquest','thragg','battlebeast','angstrom','atom_eve','heimdall','higuruma','chiklentosik'];
 var hakariRolls=0, hakariJackpotReady=false;
 var roomId='', playerToken='', roomRole='', roomName='';
 var authToken=localStorage.getItem('mv_auth_token')||'', currentUser=null, authMode='login', roomListBusy=false;
@@ -779,10 +779,29 @@ function fourthAbility(id){
  };
  return {n:x.name+' ('+x.cost+'⚡)',d:x.desc,c:x.cost,ok:x.kind==='rewind'?!!lastMove:true,interrupt:!!x.interrupt,fn:fn};
 }
+function useHigurumaDomain(){
+ if(mana<15||turn!==myCol||gameOver)return;
+ prevBoard=board;mana-=15;skipCol=enCol();skipCount=1;
+ endTurn('⚖️ Хигурума раскрыл Расширение территории «Смертный приговор»! Противник пропустит следующий ход.','СУД НАЧАЛСЯ!','fx-sukuna','⚖️');
+}
+function useHigurumaConfiscation(){
+ if(mana<8||turn!==myCol||gameOver)return;
+ prevBoard=board;mana-=8;var n=0;
+ for(var i=0;i<64;i++)if(colOf(board.charAt(i))===enCol()){if(shd[i]){delete shd[i];n++;}if(web[i]){delete web[i];n++;}}
+ endTurn('🔒 Хигурума применил конфискацию: сняты защитные и временные эффекты противника ('+n+' эффектов).','КОНФИСКАЦИЯ!','fx-gojo','🔒');
+}
+
 function getSkills(id){
  if(id==='chiklentosik')return getSkillsLegacy(id); // хаотичный персонаж — намеренное исключение: расширенный набор
  var base=[];
- if(id==='megumi'){
+ if(id==='higuruma'){
+  return [
+   {n:'⚖️ Расширение территории: Смертный приговор (15⚡)',d:'Открывает Суд Хигурумы. В этой первой версии активация завершает текущий ход и лишает противника следующего хода.',c:15,ok:true,fn:useHigurumaDomain},
+   {n:'📜 Предъявить обвинение (5⚡)',d:'Выбери вражескую фигуру: она будет обездвижена на 2 хода.',c:5,ok:true,fn:function(){setTgt('knv',5);}},
+   {n:'🔒 Конфискация (8⚡)',d:'Снимает защиту и временные эффекты со всех фигур противника.',c:8,ok:true,fn:useHigurumaConfiscation},
+   {n:'⚔️ Меч палача: Абсолютная казнь (12⚡)',d:'Выбери любую клетку на нужной горизонтали или вертикали. Все вражеские фигуры на выбранной линии уничтожаются; король не погибает от эффекта.',c:12,ok:true,fn:function(){setTgt('higuruma_sword',12);}}
+  ];
+ }else if(id==='megumi'){
   var mhView=mahoragaState[myCol]||mahoragaState.w;
   base=[
    {n:'🐺 Божественные псы (3⚡)',d:'Отмечают до двух наиболее ценных вражеских фигур: их следующий манёвр будет сорван.',c:3,ok:true,fn:useMegumiDivineDogs},
@@ -1141,6 +1160,7 @@ function charInfo(id) {
     kratos: { name: '🪓 Кратос (God of War)', ang: 84 },
     chiklentosik: { name: '🌀 ЧИКЛЕНТОСИК [СЕКРЕТНЫЙ]', ang: 108 },
     heimdall: { name: '👁️ Хеймдаль (God of War)', ang: 144 },
+    higuruma: { name: '⚖️ Хироми Хигурума (JJK)', ang: 132 },
     invincible: { name: '🦸 Инвинсибл (Image Comics)', ang: 156 },
     omniman: { name: '🔴 Омни-Мэн (Image Comics)', ang: 168 },
     conquest: { name: '⚔️ Конквест (Image Comics)', ang: 180 },
@@ -1469,6 +1489,7 @@ function isValidTarget(i) {
   if(tgt=='spatial_trap_2') return p=='.'&&i!==tempIdx;
   if(tgt=='deathmark_piece'||tgt=='chainmark_piece') return c==enCol()&&t!=='k'&&!shd[i];
   if(tgt=='blackhole') return i%8<7 && Math.floor(i/8)<7;
+  if(tgt=='higuruma_sword') return true;
   if(tgt=='heimdall_piece') return c==enCol() && t!='k' && !web[i];
   if(tgt=='heimdall_dest') return tempIdx>=0 && rawMoves(board,tempIdx,false).indexOf(i)>=0;
   if(tgt=='clone_piece') return c==myCol;
@@ -1499,6 +1520,17 @@ function applyTarget(i) {
 
   var chosenCost=tgtCost; prevBoard = board; mana -= chosenCost; tgt = ''; tgtCost = 0;
 
+  if(m==='higuruma_sword'){
+    var axis=window.prompt('Меч палача: введи Г для горизонтали или В для вертикали.');
+    if(!axis||!['г','Г','в','В'].includes(axis.trim())){mana=Math.min(20,mana+chosenCost);logMsg('Казнь отменена. Энергия возвращена.');draw();ui();return;}
+    var row=Math.floor(i/8),col=i%8,removed=0;
+    for(var q=0;q<64;q++){
+      if((axis.trim().toLowerCase()==='г'?Math.floor(q/8)===row:q%8===col) && colOf(board.charAt(q))===enCol() && board.charAt(q).toLowerCase()!=='k'){
+        setAt(q,'.');delete web[q];delete shd[q];delete cloneTimers[q];delete pieceReverts[q];removed++;
+      }
+    }
+    endTurn('⚔️ МЕЧ ПАЛАЧА! Абсолютная казнь прошла по '+(axis.trim().toLowerCase()==='г'?'горизонтали':'вертикали')+'. Уничтожено вражеских фигур: '+removed+'. Король защищён от эффекта казни.','АБСОЛЮТНАЯ КАЗНЬ!','fx-thanos','⚔️');return;
+  }
   if(m=='mine'){
     var minePos=i, mineCost=chosenCost;
     fetch('/api/mine',{method:'POST',headers:{'Content-Type':'application/json','X-Player-Token':playerToken},body:JSON.stringify({id:roomId,pos:minePos})})
