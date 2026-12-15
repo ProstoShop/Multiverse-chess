@@ -305,6 +305,7 @@ var deathMarks={w:null,b:null};
 var spatialTraps={w:null,b:null};
 var pendingPossession={color:'',until:0};
 var sukunaMegumiFusion=false;
+var higurumaCourt=null, confiscatedTurns={w:0,b:0}, confiscatedSlots={w:[],b:[]}, higurumaSwordReady={w:false,b:false}, lastHigurumaEvent='';
 
 function icon(p) {
   var m = {p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚',P:'♙',R:'♖',N:'♘',B:'♗',Q:'♕',K:'♔'};
@@ -780,26 +781,58 @@ function fourthAbility(id){
  return {n:x.name+' ('+x.cost+'⚡)',d:x.desc,c:x.cost,ok:x.kind==='rewind'?!!lastMove:true,interrupt:!!x.interrupt,fn:fn};
 }
 function useHigurumaDomain(){
- if(mana<15||turn!==myCol||gameOver)return;
- prevBoard=board;mana-=15;skipCol=enCol();skipCount=1;
- endTurn('⚖️ Хигурума раскрыл Расширение территории «Смертный приговор»! Противник пропустит следующий ход.','СУД НАЧАЛСЯ!','fx-sukuna','⚖️');
+ if(mana<15||turn!==myCol||gameOver||!roomId||solo)return;
+ fetch('/api/higuruma/start',{method:'POST',headers:{'Content-Type':'application/json','X-Player-Token':playerToken},body:JSON.stringify({id:roomId})})
+  .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Не удалось открыть суд');return d;});})
+  .then(function(){pendingAbilityCast=false;prevBoard=board;mana-=15;logMsg('⚖️ Хигурума открыл расширение территории. Начинается скрытый суд!');showBan('СУД ХИГУРУМЫ НАЧАЛСЯ');fx('fx-sukuna',1800,'⚖️');draw();ui();})
+  .catch(function(e){pendingAbilityCast=false;logMsg(e.message);});
+}
+function submitHigurumaChoice(choice){
+ if(!roomId||!higurumaCourt||higurumaCourt.status!=='active'||higurumaCourt.submitted&&higurumaCourt.submitted[myCol])return;
+ fetch('/api/higuruma/choice',{method:'POST',headers:{'Content-Type':'application/json','X-Player-Token':playerToken},body:JSON.stringify({id:roomId,choice:choice,round:higurumaCourt.round})})
+  .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Не удалось отправить выбор');return d;});})
+  .then(function(){logMsg('⚖️ Твой выбор принят. Он скрыт от противника до завершения раунда.');})
+  .catch(function(e){logMsg(e.message);});
 }
 function useHigurumaConfiscation(){
- if(mana<8||turn!==myCol||gameOver)return;
- prevBoard=board;mana-=8;var n=0;
- for(var i=0;i<64;i++)if(colOf(board.charAt(i))===enCol()){if(shd[i]){delete shd[i];n++;}if(web[i]){delete web[i];n++;}}
- endTurn('🔒 Хигурума применил конфискацию: сняты защитные и временные эффекты противника ('+n+' эффектов).','КОНФИСКАЦИЯ!','fx-gojo','🔒');
+ logMsg('📜 Конфискация автоматически применяется после успешного суда.');
+}
+function useHigurumaSword(){
+ if(!higurumaSwordReady[myCol]){logMsg('⚔️ Меч палача доступен только после успешного суда.');return;}
+ if(mana<12||turn!==myCol||gameOver)return;
+ setTgt('higuruma_sword',12);
+}
+function isHigurumaSkillConfiscated(index){return (confiscatedTurns[myCol]||0)>0 && (confiscatedSlots[myCol]||[]).indexOf(index)>=0;}
+function renderHigurumaCourtPanel(box){
+ if(!higurumaCourt)return;
+ var panel=document.createElement('div');panel.className='panel';panel.style.border='1px solid #a78bfa';panel.style.background='#211b35';
+ if(higurumaCourt.status==='active'){
+  var submitted=(higurumaCourt.submitted||{})[myCol];
+  panel.innerHTML='<h3>⚖️ СУД ХИГУРУМЫ · раунд '+higurumaCourt.round+'</h3><div>Попадания: '+higurumaCourt.hits+'/3 · Промахи: '+higurumaCourt.misses+'/5</div><div style="font-size:12px;color:#c4b5fd;margin:6px 0">Оба игрока выбирают тайно. Хигурума должен угадать выбор противника. На выбор даётся 10 секунд.</div>';
+  if(submitted){panel.innerHTML+='<div style="color:#fde68a;font-weight:bold">✓ Твой выбор принят. Ожидание второго игрока…</div>';}
+  else {
+   var opts=[['confirm','Подтверждение'],['deny','Отрицание'],['uncertain','Неопределённость']];
+   opts.forEach(function(o){var b=document.createElement('button');b.textContent=o[1];b.style.margin='4px';b.style.background='#6d28d9';b.onclick=function(){submitHigurumaChoice(o[0]);};panel.appendChild(b);});
+  }
+ }else if(higurumaCourt.status==='success'){
+  panel.innerHTML='<h3>⚖️ ПРИГОВОР ВЫНЕСЕН!</h3><div>Хигурума набрал 3 попадания. Две способности противника конфискованы на 5 его ходов. Меч палача разблокирован.</div>';
+ }else if(higurumaCourt.status==='failed'){
+  panel.innerHTML='<h3>⚖️ СУД ЗАВЕРШЁН</h3><div>Набрано 5 промахов. Суд окончен.'+(higurumaCourt.refund?' Хигурума получает компенсацию 5⚡ за 2 попадания.':'')+'</div>';
+ }
+ box.appendChild(panel);
 }
 
 function getSkills(id){
  if(id==='chiklentosik')return getSkillsLegacy(id); // хаотичный персонаж — намеренное исключение: расширенный набор
  var base=[];
  if(id==='higuruma'){
+  var courtActive=higurumaCourt&&higurumaCourt.status==='active';
+  var courtWon=higurumaSwordReady[myCol];
   return [
-   {n:'⚖️ Расширение территории: Смертный приговор (15⚡)',d:'Открывает Суд Хигурумы. В этой первой версии активация завершает текущий ход и лишает противника следующего хода.',c:15,ok:true,fn:useHigurumaDomain},
+   {n:'⚖️ Расширение территории: Смертный приговор (15⚡)',d:courtActive?'Суд уже идёт. Оба игрока тайно выбирают вариант в течение 10 секунд.':'Открывает настоящий Суд: 3 попадания для приговора, 5 промахов завершают разбирательство.',c:15,ok:!courtActive&&!(higurumaCourt&&higurumaCourt.status==='success')&&!!roomId&&!solo,fn:useHigurumaDomain},
    {n:'📜 Предъявить обвинение (5⚡)',d:'Выбери вражескую фигуру: она будет обездвижена на 2 хода.',c:5,ok:true,fn:function(){setTgt('knv',5);}},
-   {n:'🔒 Конфискация (8⚡)',d:'Снимает защиту и временные эффекты со всех фигур противника.',c:8,ok:true,fn:useHigurumaConfiscation},
-   {n:'⚔️ Меч палача: Абсолютная казнь (12⚡)',d:'Выбери любую клетку на нужной горизонтали или вертикали. Все вражеские фигуры на выбранной линии уничтожаются; король не погибает от эффекта.',c:12,ok:true,fn:function(){setTgt('higuruma_sword',12);}}
+   {n:'🔒 Конфискация · Приговор суда',d:'После 3 попаданий автоматически отключаются 2 способности противника на 5 его ходов.',c:0,ok:false,fn:useHigurumaConfiscation},
+   {n:'⚔️ Меч палача: Абсолютная казнь (12⚡)',d:courtWon?'СУД ВЫИГРАН. Выбери клетку, затем горизонталь или вертикаль: все вражеские фигуры на линии будут казнены.':'Заблокирован до успешного завершения Суда Хигурумы.',c:12,ok:courtWon,fn:useHigurumaSword}
   ];
  }else if(id==='megumi'){
   var mhView=mahoragaState[myCol]||mahoragaState.w;
@@ -1181,6 +1214,7 @@ function send(obj) {
   obj.spatialTraps=spatialTraps;
   obj.pendingPossession=pendingPossession;
   obj.sukunaMegumiFusion=sukunaMegumiFusion;
+  obj.higurumaSwordReady=higurumaSwordReady;
   fetch('/api/state?room=' + encodeURIComponent(roomId), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Player-Token': playerToken },
@@ -1206,7 +1240,7 @@ function setRole(c) {
 
 function startSolo() {
   extraTurns = 0; extra = false; solo = true; myCol = 'w'; spun = true; mana = 4; board = START; prevBoard = START; turn = 'w';
-  web = {}; shd = {}; skipCount = 0; skipCol = ''; cloneTimers={};forcedMove=null;lastMove=null;pieceReverts={};sideSwap=false;lastSideSwap=false;gameOver = false; winner = ''; mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}}; nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;
+  web = {}; shd = {}; skipCount = 0; skipCol = ''; cloneTimers={};forcedMove=null;lastMove=null;pieceReverts={};sideSwap=false;lastSideSwap=false;gameOver = false; winner = ''; mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}}; nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;higurumaCourt=null;confiscatedTurns={w:0,b:0};confiscatedSlots={w:[],b:[]};higurumaSwordReady={w:false,b:false};lastHigurumaEvent='';
   stonesW = [1,0,0,0,0,0]; stonesB = [1,0,0,0,0,0];
   var sh = rollCharacterPair();
   document.getElementById('log').innerHTML = '';
@@ -1220,7 +1254,7 @@ function resetAll() {
   spun = false; started = false; solo = false; myCol = ''; mana = 3; board = START; prevBoard = START; turn = 'w';
   web = {}; shd = {}; skipCount = 0; skipCol = ''; tgt = ''; sel = -1; gameOver = false; winner = '';
   stonesW = [1,0,0,0,0,0]; stonesB = [1,0,0,0,0,0];
-  mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}}; nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;
+  mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}}; nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;higurumaCourt=null;confiscatedTurns={w:0,b:0};confiscatedSlots={w:[],b:[]};higurumaSwordReady={w:false,b:false};lastHigurumaEvent='';
   document.getElementById('log').innerHTML = '';
   document.getElementById('win-modal').style.display = 'none';
   send({
@@ -1248,7 +1282,7 @@ setInterval(function(){
     if(typeof s.sideSwap==='boolean' && s.sideSwap!==lastSideSwap){ myCol = myCol ? (myCol==='w'?'b':'w') : myCol; lastSideSwap=s.sideSwap; sideSwap=s.sideSwap; }
     if (s.play && s.wId && s.bId && (!spun || (s.rematchId||0)!==lastRematchId) && myCol) {
       var incomingRematchId=s.rematchId||0;
-      if(incomingRematchId!==lastRematchId){mana=3;hakariRolls=0;hakariJackpotReady=false;extraTurns=0;extra=false;tgt='';tgtCost=0;sel=-1;tempIdx=-1;pendingAbilityCast=false;cloneTimers={};forcedMove=null;lastMove=null;pieceReverts={};myMines=[];reflectArmed=false;mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}};nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;}
+      if(incomingRematchId!==lastRematchId){mana=3;hakariRolls=0;hakariJackpotReady=false;extraTurns=0;extra=false;tgt='';tgtCost=0;sel=-1;tempIdx=-1;pendingAbilityCast=false;cloneTimers={};forcedMove=null;lastMove=null;pieceReverts={};myMines=[];reflectArmed=false;mahoragaState={w:{active:false,adapt:0,lock:0,lives:0,age:0},b:{active:false,adapt:0,lock:0,lives:0,age:0}};nueTraps={w:{},b:{}}; deathMarks={w:null,b:null}; spatialTraps={w:null,b:null}; pendingPossession={color:'',until:0}; sukunaMegumiFusion=false;higurumaCourt=null;confiscatedTurns={w:0,b:0};confiscatedSlots={w:[],b:[]};higurumaSwordReady={w:false,b:false};lastHigurumaEvent='';}
       spun = true; lastRematchId=incomingRematchId; spin(s.wId, s.bId);
     }
     if (!s.play && started) {
@@ -1256,7 +1290,7 @@ setInterval(function(){
       document.getElementById('win-modal').style.display = 'none';
     }
     board = s.board || START; prevBoard = s.prevBoard || board; turn = s.turn || 'w';
-    cloneTimers=s.cloneTimers||{}; forcedMove=s.forcedMove||null; lastMove=s.lastMove||null; pieceReverts=s.pieceReverts||{}; myMines=s.myMines||[]; reflectArmed=!!s.myReflect; rematchVotes=s.rematchVotes||rematchVotes; if(s.mahoragaState)mahoragaState=s.mahoragaState; if(s.nueTraps)nueTraps=s.nueTraps; if(s.deathMarks)deathMarks=s.deathMarks; if(s.spatialTraps)spatialTraps=s.spatialTraps; if(s.pendingPossession)pendingPossession=s.pendingPossession; if(typeof s.sukunaMegumiFusion==='boolean')sukunaMegumiFusion=s.sukunaMegumiFusion;
+    cloneTimers=s.cloneTimers||{}; forcedMove=s.forcedMove||null; lastMove=s.lastMove||null; pieceReverts=s.pieceReverts||{}; myMines=s.myMines||[]; reflectArmed=!!s.myReflect; rematchVotes=s.rematchVotes||rematchVotes; if(s.mahoragaState)mahoragaState=s.mahoragaState; if(s.nueTraps)nueTraps=s.nueTraps; if(s.deathMarks)deathMarks=s.deathMarks; if(s.spatialTraps)spatialTraps=s.spatialTraps; if(s.pendingPossession)pendingPossession=s.pendingPossession; if(typeof s.sukunaMegumiFusion==='boolean')sukunaMegumiFusion=s.sukunaMegumiFusion; if(Object.prototype.hasOwnProperty.call(s,'higurumaCourt'))higurumaCourt=s.higurumaCourt; if(s.confiscatedTurns)confiscatedTurns=s.confiscatedTurns; if(s.confiscatedSlots)confiscatedSlots=s.confiscatedSlots; if(s.higurumaSwordReady)higurumaSwordReady=s.higurumaSwordReady; if(s.higurumaEvent&&s.higurumaEvent.id!==lastHigurumaEvent){lastHigurumaEvent=s.higurumaEvent.id;if(s.higurumaEvent.type==='success')logMsg('⚖️ ПРИГОВОР! Две способности противника конфискованы на 5 его ходов. Меч палача разблокирован.');else if(s.higurumaEvent.type==='failed'){if(s.higurumaEvent.refund&&s.higurumaEvent.ownerRole===myCol)mana=Math.min(20,mana+5);logMsg('⚖️ Суд окончен: 5 промахов.'+(s.higurumaEvent.refund?' Возвращено 5⚡.':''));}else if(s.higurumaEvent.type==='round')logMsg(s.higurumaEvent.hit?'⚖️ Хигурума угадал! Попадание.':'⚖️ Хигурума ошибся. Промах.');}
     var rv=document.getElementById('rematch-status'); if(rv) rv.textContent='Голосование: '+((rematchVotes.w?1:0)+(rematchVotes.b?1:0))+'/2';
     extraTurns = Number(s.extraTurns || 0); web = s.web || {}; shd = s.shd || {};
     skipCount = s.skipCount || 0; skipCol = s.skipCol || '';
@@ -1417,6 +1451,7 @@ function checkKings() {
 function endTurn(msg, banTxt, fxCls, emj) {
   checkKings();
   var actingCol=turn;
+  
   var nextT = turn == 'w' ? 'b' : 'w';
   if (!gameOver) {
     if (extraTurns > 0) {
@@ -1489,7 +1524,7 @@ function isValidTarget(i) {
   if(tgt=='spatial_trap_2') return p=='.'&&i!==tempIdx;
   if(tgt=='deathmark_piece'||tgt=='chainmark_piece') return c==enCol()&&t!=='k'&&!shd[i];
   if(tgt=='blackhole') return i%8<7 && Math.floor(i/8)<7;
-  if(tgt=='higuruma_sword') return true;
+  if(tgt=='higuruma_sword') return !!higurumaSwordReady[myCol];
   if(tgt=='heimdall_piece') return c==enCol() && t!='k' && !web[i];
   if(tgt=='heimdall_dest') return tempIdx>=0 && rawMoves(board,tempIdx,false).indexOf(i)>=0;
   if(tgt=='clone_piece') return c==myCol;
@@ -1521,6 +1556,7 @@ function applyTarget(i) {
   var chosenCost=tgtCost; prevBoard = board; mana -= chosenCost; tgt = ''; tgtCost = 0;
 
   if(m==='higuruma_sword'){
+    if(!higurumaSwordReady[myCol]){mana=Math.min(20,mana+chosenCost);logMsg('Меч палача можно применить только после успешного суда.');draw();ui();return;}
     var axis=window.prompt('Меч палача: введи Г для горизонтали или В для вертикали.');
     if(!axis||!['г','Г','в','В'].includes(axis.trim())){mana=Math.min(20,mana+chosenCost);logMsg('Казнь отменена. Энергия возвращена.');draw();ui();return;}
     var row=Math.floor(i/8),col=i%8,removed=0;
@@ -1529,6 +1565,7 @@ function applyTarget(i) {
         setAt(q,'.');delete web[q];delete shd[q];delete cloneTimers[q];delete pieceReverts[q];removed++;
       }
     }
+    higurumaSwordReady[myCol]=false;
     endTurn('⚔️ МЕЧ ПАЛАЧА! Абсолютная казнь прошла по '+(axis.trim().toLowerCase()==='г'?'горизонтали':'вертикали')+'. Уничтожено вражеских фигур: '+removed+'. Король защищён от эффекта казни.','АБСОЛЮТНАЯ КАЗНЬ!','fx-thanos','⚔️');return;
   }
   if(m=='mine'){
@@ -1762,6 +1799,7 @@ function useKira() {
 }
 
 function clickSq(i) {
+  if(higurumaCourt&&higurumaCourt.status==='active'){logMsg('⚖️ Пока идёт Суд, шахматные ходы приостановлены.');return;}
   if (!started || gameOver || turn != myCol) return;
   if (rwPending) { rwCompleteTarget(i); return; }
   if (tgt) { if (isValidTarget(i)) applyTarget(i); return; }
@@ -1930,11 +1968,13 @@ function ui() {
       btn.className = 'ab';
       if (sk.snap) btn.style.borderLeftColor = '#f59e0b';
       btn.innerHTML = '<b>' + sk.n + '</b><span>' + sk.d + '</span>';
-      btn.disabled = !((sk.anytime ? (canAct || canInterrupt) : (sk.interrupt ? canInterrupt : canAct)) && sk.ok && mana >= sk.c);
+      btn.disabled = !((sk.anytime ? (canAct || canInterrupt) : (sk.interrupt ? canInterrupt : canAct)) && sk.ok && mana >= sk.c) || isHigurumaSkillConfiscated(j) || (higurumaCourt&&higurumaCourt.status==='active');
       btn.onclick = function(fn){return function(){pendingAbilityCast=true;fn();};}(sk.fn);
       box.appendChild(btn);
     }
+    if(higurumaCourt)renderHigurumaCourtPanel(box);
   }
+  if((confiscatedTurns[myCol]||0)>0){var cmsg=document.createElement('div');cmsg.className='panel';cmsg.style.border='1px solid #f59e0b';cmsg.innerHTML='🔒 Конфискация: отключено способностей — '+(confiscatedSlots[myCol]||[]).map(function(x){return x+1;}).join(', ')+' · осталось ходов: '+confiscatedTurns[myCol];box.appendChild(cmsg);}
   var hp=document.getElementById('hakari-panel'); if(hp)hp.remove();
   if(myC && myC.id=='hakari' && started){
     var panel=document.createElement('div');panel.id='hakari-panel';panel.className='panel';

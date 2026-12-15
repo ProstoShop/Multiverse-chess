@@ -112,6 +112,7 @@ def clean_rooms():
                 room["guest_user"] = None; room["guest_name"] = ""
                 room["last_seen"].pop("b", None)
                 room["state"] = initial_state(room["state"].get("ver", 0) + 1)
+                room["higuruma_private"] = None
                 room["rematch_votes"] = {"w": False, "b": False}
                 room["mines_by_role"] = {"w": [], "b": []}
                 room["reflect_by_role"] = {"w": False, "b": False}
@@ -152,8 +153,60 @@ def initial_state(version=0):
         "spatialTraps": {"w":None,"b":None},
         "pendingPossession": {"color":"","until":0},
         "sukunaMegumiFusion": False,
+        "confiscatedTurns": {"w": 0, "b": 0},
+        "confiscatedSlots": {"w": [], "b": []},
+        "higurumaSwordReady": {"w": False, "b": False},
+        "higurumaEvent": None,
         "rematchId": 0
     }
+
+
+def resolve_higuruma_round(room, timed_out=False):
+    court = room.get("higuruma_private")
+    if not court or court.get("status") != "active":
+        return
+    choices = court.setdefault("choices", {})
+    for role in ("w", "b"):
+        if role not in choices:
+            choices[role] = random.choice(("confirm", "deny", "uncertain"))
+    owner = court["ownerRole"]
+    opponent = "b" if owner == "w" else "w"
+    hit = choices.get(owner) == choices.get(opponent)
+    if hit:
+        court["hits"] += 1
+    else:
+        court["misses"] += 1
+    state = room["state"]
+    event = {"id": secrets.token_hex(8), "type": "round", "ownerRole": owner,
+             "hit": hit, "hits": court["hits"], "misses": court["misses"], "round": court["round"]}
+    if court["hits"] >= 3:
+        court["status"] = "success"
+        state.setdefault("confiscatedTurns", {"w": 0, "b": 0})
+        state.setdefault("confiscatedSlots", {"w": [], "b": []})
+        state.setdefault("higurumaSwordReady", {"w": False, "b": False})
+        state["confiscatedTurns"][opponent] = 5
+        state["confiscatedSlots"][opponent] = sorted(random.sample([0, 1, 2, 3], 2))
+        state["higurumaSwordReady"][owner] = True
+        event["type"] = "success"
+        event["confiscatedSlots"] = list(state["confiscatedSlots"][opponent])
+    elif court["misses"] >= 5:
+        court["status"] = "failed"
+        court["refund"] = court["hits"] == 2
+        event["type"] = "failed"
+        event["refund"] = court["refund"]
+    else:
+        court["round"] += 1
+        court["deadline"] = time.time() + 10
+        court["choices"] = {}
+        court["submitted"] = {"w": False, "b": False}
+    state["higurumaEvent"] = event
+    state["ver"] += 1
+
+
+def resolve_higuruma_timeout(room):
+    court = room.get("higuruma_private")
+    if court and court.get("status") == "active" and time.time() >= court.get("deadline", 0):
+        resolve_higuruma_round(room, timed_out=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -227,7 +280,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(404 if not room else 403, {"error": "Комната или подключение не найдены"})
                     return
                 room["last_seen"][role] = time.time()
+                resolve_higuruma_timeout(room)
                 result = dict(room["state"])
+                private_court = room.get("higuruma_private")
+                if private_court:
+                    result["higurumaCourt"] = {k: private_court.get(k) for k in ("status", "ownerRole", "round", "hits", "misses", "deadline", "submitted", "refund")}
+                else:
+                    result["higurumaCourt"] = None
                 result["playerCount"] = 2 if room["guest_token"] else 1
                 result["roomName"] = room["name"]
                 result["hostName"] = room.get("host_name", "Игрок")
@@ -304,6 +363,7 @@ class Handler(BaseHTTPRequestHandler):
                         old_room["guest_token"] = None; old_room["guest_user"] = None; old_room["guest_name"] = ""
                         old_room["last_seen"].pop("b", None)
                         old_room["state"] = initial_state(old_room["state"].get("ver",0)+1)
+                        old_room["higuruma_private"] = None
                         old_room["rematch_votes"] = {"w":False,"b":False}
                         old_room["mines_by_role"] = {"w":[],"b":[]}; old_room["reflect_by_role"] = {"w":False,"b":False}
                 while room_id in rooms:
@@ -346,6 +406,7 @@ class Handler(BaseHTTPRequestHandler):
                         old_room["guest_token"] = None; old_room["guest_user"] = None; old_room["guest_name"] = ""
                         old_room["last_seen"].pop("b", None)
                         old_room["state"] = initial_state(old_room["state"].get("ver",0)+1)
+                        old_room["higuruma_private"] = None
                         old_room["rematch_votes"] = {"w":False,"b":False}
                         old_room["mines_by_role"] = {"w":[],"b":[]}; old_room["reflect_by_role"] = {"w":False,"b":False}
                     if old_id != room_id and old_room.get("host_user") == user["id"]:
@@ -358,6 +419,57 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"id": room_id, "token": token, "role": "b", "name": room["name"]})
             return
 
+        if parsed.path == "/api/higuruma/start":
+            room_id = str(data.get("id", "")).strip()
+            with rooms_lock:
+                room, role = self.get_room_and_role(room_id)
+                if not room or not role:
+                    self.send_json(404 if not room else 403, {"error": "Комната или подключение не найдены"}); return
+                state = room["state"]
+                char_id = state.get("wId" if role == "w" else "bId")
+                if char_id != "higuruma":
+                    self.send_json(403, {"error": "Расширение территории доступно только Хигуруме"}); return
+                if state.get("turn") != role or state.get("gameOver"):
+                    self.send_json(409, {"error": "Суд можно открыть только в свой ход"}); return
+                old = room.get("higuruma_private")
+                if old and old.get("status") == "active":
+                    self.send_json(409, {"error": "Суд уже идёт"}); return
+                if old and old.get("status") == "success":
+                    self.send_json(409, {"error": "Приговор уже вынесен в этой партии"}); return
+                room["higuruma_private"] = {"status": "active", "ownerRole": role, "round": 1,
+                    "hits": 0, "misses": 0, "deadline": time.time() + 10,
+                    "choices": {}, "submitted": {"w": False, "b": False}, "refund": False}
+                room["state"]["higurumaEvent"] = {"id": secrets.token_hex(8), "type": "start", "ownerRole": role}
+                room["state"]["ver"] += 1
+                room["last_seen"][role] = time.time()
+            self.send_json(200, {"ok": True}); return
+
+        if parsed.path == "/api/higuruma/choice":
+            room_id = str(data.get("id", "")).strip()
+            choice = str(data.get("choice", ""))
+            round_no = data.get("round")
+            if choice not in ("confirm", "deny", "uncertain"):
+                self.send_json(400, {"error": "Неизвестный вариант ответа"}); return
+            with rooms_lock:
+                room, role = self.get_room_and_role(room_id)
+                if not room or not role:
+                    self.send_json(404 if not room else 403, {"error": "Комната или подключение не найдены"}); return
+                resolve_higuruma_timeout(room)
+                court = room.get("higuruma_private")
+                if not court or court.get("status") != "active":
+                    self.send_json(409, {"error": "Суд сейчас не принимает ответы"}); return
+                if round_no != court.get("round"):
+                    self.send_json(409, {"error": "Раунд уже сменился. Обнови выбор"}); return
+                if court["submitted"].get(role):
+                    self.send_json(409, {"error": "Твой выбор уже принят"}); return
+                court["choices"][role] = choice
+                court["submitted"][role] = True
+                if court["submitted"].get("w") and court["submitted"].get("b"):
+                    resolve_higuruma_round(room)
+                room["state"]["ver"] += 1
+                room["last_seen"][role] = time.time()
+            self.send_json(200, {"ok": True}); return
+
         if parsed.path == "/api/state":
             room_id = parse_qs(parsed.query).get("room", [""])[0]
             clean_rooms()
@@ -366,6 +478,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not room or not role:
                     self.send_json(404 if not room else 403, {"error": "Комната или подключение не найдены"})
                     return
+                active_court = room.get("higuruma_private")
+                if active_court and active_court.get("status") == "active":
+                    current_state = room["state"]
+                    if data.get("board", current_state.get("board")) != current_state.get("board") or data.get("turn", current_state.get("turn")) != current_state.get("turn") or data.get("abilityCast"):
+                        self.send_json(409, {"error": "Пока идёт Суд Хигурумы, ходы и способности заблокированы"})
+                        return
                 # Client sends only game-state fields; server keeps room identity private.
                 # A concealed reflection is resolved on the server: the opponent's next
                 # ability is discarded before its board/state mutation can be committed.
@@ -407,7 +525,7 @@ class Handler(BaseHTTPRequestHandler):
                     "play", "board", "prevBoard", "turn", "extraTurns", "wId", "bId",
                     "web", "shd", "skipCount", "skipCol", "stonesW", "stonesB",
                     "cloneTimers", "forcedMove", "lastMove", "pieceReverts", "sideSwap",
-                    "mahoragaState", "nueTraps", "deathMarks", "spatialTraps", "pendingPossession", "sukunaMegumiFusion", "gameOver", "winner", "log", "ban", "fx", "emj"
+                    "mahoragaState", "nueTraps", "deathMarks", "spatialTraps", "pendingPossession", "sukunaMegumiFusion", "confiscatedTurns", "confiscatedSlots", "higurumaSwordReady", "gameOver", "winner", "log", "ban", "fx", "emj"
                 }
                 was_over = bool(state.get("gameOver"))
                 old_board = state.get("board", "")
@@ -435,6 +553,17 @@ class Handler(BaseHTTPRequestHandler):
                                 mine_king_winner = "b" if piece.isupper() else "w"
                     new_board = "".join(chars)
                     data["board"] = new_board
+                if data.get("play") is False:
+                    room["higuruma_private"] = None
+                old_turn = state.get("turn", "w")
+                incoming_turn = data.get("turn", old_turn)
+                if incoming_turn != old_turn:
+                    turns_left = state.setdefault("confiscatedTurns", {"w": 0, "b": 0})
+                    slots = state.setdefault("confiscatedSlots", {"w": [], "b": []})
+                    if turns_left.get(old_turn, 0) > 0:
+                        turns_left[old_turn] = max(0, int(turns_left[old_turn]) - 1)
+                        if turns_left[old_turn] == 0:
+                            slots[old_turn] = []
                 for key in allowed:
                     if key in data:
                         state[key] = data[key]
@@ -468,7 +597,7 @@ class Handler(BaseHTTPRequestHandler):
                 votes = dict(room["rematch_votes"])
                 if votes["w"] and votes["b"]:
                     old_id = int(room["state"].get("rematchId", 0))
-                    ids = ["thanos", "stark", "gojo", "dio", "sukuna", "kira", "vergil", "naruto", "goku", "vader", "hakari", "naoya", "yuta", "doom", "aizen", "madara", "saitama", "luffy", "lelouch", "alucard", "makima", "escanor", "asta", "yoriichi", "mob", "megumi", "mahito", "rimuru", "kratos", "invincible", "omniman", "conquest", "thragg", "battlebeast", "angstrom", "atom_eve", "heimdall"]
+                    ids = ["thanos", "stark", "gojo", "dio", "sukuna", "kira", "vergil", "naruto", "goku", "vader", "hakari", "naoya", "yuta", "doom", "aizen", "madara", "saitama", "luffy", "lelouch", "alucard", "makima", "escanor", "asta", "yoriichi", "mob", "megumi", "mahito", "rimuru", "kratos", "invincible", "omniman", "conquest", "thragg", "battlebeast", "angstrom", "atom_eve", "heimdall", "higuruma"]
                     def roll():
                         return "chiklentosik" if random.random() < 0.01 else random.choice(ids)
                     w_id = roll(); b_id = roll()
@@ -480,6 +609,7 @@ class Handler(BaseHTTPRequestHandler):
                                       "log": "🔄 Оба игрока согласились на реванш! Новые персонажи выбраны сервером.",
                                       "rematchId": old_id + 1})
                     room["state"] = new_state
+                    room["higuruma_private"] = None
                     room["rated_done"] = False
                     room["rematch_votes"] = {"w": False, "b": False}
                     room["mines_by_role"] = {"w": [], "b": []}
