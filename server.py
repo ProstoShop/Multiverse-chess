@@ -7,6 +7,8 @@ import secrets
 import threading
 import time
 import random
+import mimetypes
+from datetime import datetime, timezone
 
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_FILE = BASE_DIR / "index.html"
@@ -181,6 +183,67 @@ class Handler(BaseHTTPRequestHandler):
         # Lightweight health check used by hosting platforms.
         if parsed.path == "/healthz":
             self.send_json(200, {"ok": True})
+            return
+
+        if parsed.path == "/api/doomsday/config":
+            # Official opening: 6 January 2027, 00:00 Europe/Stockholm (UTC+1).
+            start_text = os.environ.get("DOOMSDAY_START_AT", "2027-01-06T00:00:00+01:00")
+            try:
+                start_dt = datetime.fromisoformat(start_text)
+                if start_dt.tzinfo is None:
+                    start_dt = start_dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                start_dt = datetime.fromisoformat("2027-01-06T00:00:00+01:00")
+            now_dt = datetime.now(timezone.utc)
+            test_override = os.environ.get("DOOMSDAY_TEST_MODE", "1").lower()
+            mode = "TEST" if test_override == "1" or (test_override == "auto" and now_dt < start_dt.astimezone(timezone.utc)) else "LIVE"
+            if test_override == "0": mode = "LIVE"
+            self.send_json(200, {"event": "DOOMSDAY", "startAt": start_dt.isoformat(), "startTimestamp": start_dt.timestamp(), "serverNow": now_dt.timestamp(), "mode": mode, "official": now_dt >= start_dt.astimezone(timezone.utc)})
+            return
+
+        if parsed.path.startswith("/assets/"):
+            asset_name = Path(parsed.path).name
+            asset_path = BASE_DIR / "assets" / asset_name
+            if not asset_path.is_file() or asset_path.parent.resolve() != (BASE_DIR / "assets").resolve():
+                self.send_error(404); return
+            payload = asset_path.read_bytes()
+            content_type = mimetypes.guess_type(str(asset_path))[0] or "application/octet-stream"
+            # Browsers use byte-range requests for reliable MP4 playback and seeking.
+            range_header = self.headers.get("Range", "")
+            if range_header.startswith("bytes="):
+                try:
+                    spec = range_header[6:].split(",", 1)[0].strip()
+                    first, sep, last = spec.partition("-")
+                    if not first:
+                        suffix = int(last)
+                        start = max(0, len(payload) - suffix)
+                        end = len(payload) - 1
+                    else:
+                        start = int(first)
+                        end = int(last) if sep and last else len(payload) - 1
+                    if start < 0 or end < start or start >= len(payload):
+                        raise ValueError("unsatisfiable range")
+                    end = min(end, len(payload) - 1)
+                    chunk = payload[start:end + 1]
+                    self.send_response(206)
+                    self.send_header("Content-Type", content_type)
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+                    self.send_header("Content-Length", str(len(chunk)))
+                    self.send_header("Cache-Control", "public, max-age=3600")
+                    self.end_headers(); self.wfile.write(chunk)
+                    return
+                except (ValueError, IndexError):
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{len(payload)}")
+                    self.end_headers()
+                    return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers(); self.wfile.write(payload)
             return
 
         if parsed.path == "/":
